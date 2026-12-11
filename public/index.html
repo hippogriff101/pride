@@ -192,6 +192,8 @@ async function loadMe() {
   $('meTab').hidden = !ME; $('adminTab').hidden = !ME?.admin;
   $('banner').innerHTML = ME?.banned ? `<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`
     : !ME ? `<p class="notice">You're playing as a guest, so your scores won't be saved. <a href="/auth/login">Sign in with Hack Club</a> to keep them and join the leaderboards.</p>` : '';
+  const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.' }[new URLSearchParams(location.search).get('signin')];
+  if (why) { $('banner').insertAdjacentHTML('afterbegin', `<p class="notice bad">${esc(why)}</p>`); history.replaceState(null, '', location.pathname + location.hash); }
   const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.hash = '#home'; location.reload(); };
 }
 

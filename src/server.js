@@ -72,7 +72,7 @@ app.use('/', async (c, next) => {
 
 // ---------- Hack Club Auth ----------
 app.get('/auth/login', c => {
-  if (!env.HCA_CLIENT_ID) return c.text('Sign-in is not set up yet: HCA_CLIENT_ID is missing.', 503);
+  if (!env.HCA_CLIENT_ID || !env.HCA_CLIENT_SECRET) { console.error('Sign-in not configured: HCA_CLIENT_ID or HCA_CLIENT_SECRET missing'); return c.redirect('/?signin=unavailable'); }
   const state = rid();
   setCookie(c, 'oauth_state', state, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
   const u = new URL(HCA + '/oauth/authorize');
@@ -97,15 +97,16 @@ app.get('/auth/callback', async c => {
   const { code, state } = c.req.query();
   const saved = getCookie(c, 'oauth_state');
   deleteCookie(c, 'oauth_state', { path: '/' });
-  if (!code || !state || state !== saved) return c.text('Sign-in expired or was tampered with. Go back and try again.', 400);
+  if (c.req.query('error')) return c.redirect('/?signin=cancelled');
+  if (!code || !state || state !== saved) return c.redirect('/?signin=expired');
   const tr = await fetch(HCA + '/oauth/token', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: env.HCA_CLIENT_ID, client_secret: env.HCA_CLIENT_SECRET, redirect_uri: BASE_URL + '/auth/callback', code, grant_type: 'authorization_code' }),
   });
-  if (!tr.ok) { console.error('HCA token error', tr.status, await tr.text()); return c.text('Hack Club Auth refused the sign-in. Try again.', 502); }
+  if (!tr.ok) { console.error('HCA token error', tr.status, await tr.text()); return c.redirect('/?signin=failed'); }
   const { access_token } = await tr.json();
   const mr = await fetch(HCA + '/api/v1/me', { headers: { Authorization: 'Bearer ' + access_token } });
-  if (!mr.ok) return c.text('Could not read your Hack Club identity.', 502);
+  if (!mr.ok) { console.error('HCA /me error', mr.status, await mr.text()); return c.redirect('/?signin=failed'); }
   const { identity: id } = await mr.json();
   const email = (id.primary_email || '').toLowerCase();
   const display = (await slackName(id.slack_id)) || id.first_name || 'Hack Clubber';
