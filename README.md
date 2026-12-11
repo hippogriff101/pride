@@ -1,6 +1,6 @@
 # Pride flag quiz
 
-A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth sign-in, saved scores, speedruns, a points leaderboard, anti-cheat and an admin dashboard. Live at https://pride.yershon.dev.
+A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth sign-in, usernames, easy/medium/hard modes, saved scores, speedruns, a points leaderboard, anti-cheat, feature flags and an admin dashboard. Live at https://pride.yershon.dev.
 
 ## Quizzes
 
@@ -10,10 +10,33 @@ A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth sign-in, saved 
 - **Quick 10-flag sprint**: 10 random flags, built for speedruns
 - **Colour builder**: rebuild 10 flags stripe by stripe from a palette
 
+## Difficulty
+
+| | Easy | Medium | Hard |
+|---|---|---|---|
+| Flags | The ~15 best-known | Every flag in the set | Every flag in the set |
+| Name-the-flag choices | 3 | 4 | 6 (decoys from all flags) |
+| Tries before the answer shows | 2 | 3 | 1 |
+| Typing | Hint + forgiving spelling | Small typos OK | Exact names and aliases only |
+| Colour builder | 6 flags, 2 decoy colours | 10 flags, 6 decoys | 12 flags, 10 near-identical decoy shades |
+| Points | ×0.5 | ×1 | ×1.5 |
+
+Every quiz has its own leaderboard and speedrun board for each difficulty.
+
+## Usernames
+
+New players pick a username the first time they sign in: 3–20 letters, numbers, `_` or `-`, unique regardless of case, with a few reserved words blocked. Players can change it once a week. Admins can reset a username from the dashboard, which makes that player pick a new one.
+
+## Feature flags
+
+Flipper-style flags in `src/flags.js`, each set to **on**, **admins** (on only for admins, handy for testing) or **off** from the admin dashboard. The server enforces them, not just the UI.
+
+Site: maintenance mode, new sign-ups, guest play, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
+
 ## Scoring
 
 - **Score** is the percentage of flags you got right first time. Time is measured by the server, from start to the last answer.
-- **Points** for a run are 10 per first-try flag plus a speed bonus of up to the same again. The points leaderboard adds up each player's *best* run per quiz, so replaying the same quiz doesn't farm points.
+- **Points** for a run are 10 per first-try flag plus a speed bonus of up to the same again, times the difficulty multiplier. The points leaderboard adds up each player's *best* run per quiz (across difficulties), so replaying doesn't farm points.
 - **Speedruns** rank only 100% runs, by time.
 
 ## Anti-cheat
@@ -28,7 +51,7 @@ The server owns the questions, the answers and the clock:
 
 ## Admin dashboard (`/admin`)
 
-It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search. From there you can ban or unban with a reason, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
 
 ## Environment variables
 
@@ -36,9 +59,8 @@ It shows players, active users, runs per day (signed-in and guest), visitors, po
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
-| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Redirect URI: `${BASE_URL}/auth/callback` |
+| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `ADMIN_EMAILS` | Comma-separated emails that become admins when they sign in |
-| `SLACK_BOT_TOKEN` | Optional. A Slack bot token with `users:read`, used to show Slack display names. Without it, players show under their first name |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
 
 ## Running locally

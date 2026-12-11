@@ -4,76 +4,144 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pride flag quiz</title>
-<meta name="description" content="A Seterra-style quiz for LGBTQ+ pride flags. Find, name, type and rebuild flags, chase speedruns and climb the Hack Club leaderboard.">
+<meta name="description" content="A Seterra-style quiz for LGBTQ+ pride flags. Find, name, type and rebuild flags on easy, medium or hard, chase speedruns and climb the Hack Club leaderboard.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--ok1:#1f9d55;--ok2:#d9a900;--ok3:#ef7600;--bad:#d7263d}
+:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--soft:light-dark(#efe8f7,#2d2140);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--ok1:#1f9d55;--ok2:#d9a900;--ok3:#ef7600;--bad:#d7263d;--easy:#1f9d55;--medium:#d98a00;--hard:#d7263d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer}button:disabled{cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 a{color:var(--acc)}
-.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
-.edge{display:flex;height:10px}.edge i{flex:1}
-.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:500;display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.edge{display:flex;height:8px}.edge i{flex:1}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);white-space:nowrap}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.big{min-height:54px;font-size:18px;padding:0 28px;border-radius:14px}
+.btn.ghost{background:none;border-color:transparent;color:var(--mute)}
+.btn:disabled{opacity:.55}
 .muted{color:var(--mute)}
 [hidden]{display:none!important}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-decoration:none;font-weight:500;color:var(--mute)}
+.back:hover{color:var(--ink)}
+.notice{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.notice.bad{border-color:var(--bad);color:var(--bad)}
+.notice.warn{border-color:var(--medium)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;background:var(--soft);white-space:nowrap;color:var(--ink)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--mute))}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:0 16px;min-height:40px;border-radius:9px;font-weight:500;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.seg button:disabled{opacity:.4}
+h1{margin:4px 0 6px;font-size:clamp(28px,4vw,40px);line-height:1.08;text-wrap:balance}
+h2{margin:30px 0 12px;font-size:20px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.mine td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.empty{padding:26px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px;border:1px dashed var(--line)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding-top:18px;padding-bottom:14px}
-.logo{font-size:clamp(24px,3.4vw,34px);font-weight:700;line-height:1.05;text-decoration:none;color:var(--ink)}
-nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-nav a.tab{padding:0 12px;min-height:44px;display:inline-flex;align-items:center;border-radius:10px;text-decoration:none;color:var(--mute);font-weight:500}
-nav a.tab.on{background:var(--ink);color:var(--bg)}
-.chip{display:inline-flex;align-items:center;gap:8px;font-weight:500}
-.notice{margin:0 0 18px;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
-.notice.bad{border-color:var(--bad);color:var(--bad)}
-
-main{padding-bottom:56px}
-h1{margin:6px 0 4px;font-size:clamp(28px,4vw,40px);line-height:1.05;text-wrap:balance}
-h2{margin:28px 0 12px;font-size:20px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.qc{display:flex;flex-direction:column;gap:6px;text-align:left;padding:0;border:1px solid var(--line);background:var(--card);border-radius:14px;overflow:hidden;transition:transform .12s}
-.qc:hover{transform:translateY(-2px)}
-.qc .strip{display:flex;height:56px}.qc .strip svg{flex:1;height:100%}
-.qc .in{padding:10px 14px 14px}
-.qc b{display:block;font-size:17px}
-.qc .set{font-size:13px;color:var(--mute)}
-.qc .best{font-size:13px;margin-top:6px;font-weight:500;color:var(--acc)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding-top:14px;padding-bottom:12px}
+.logo{font-size:22px;font-weight:700;line-height:1.1;text-decoration:none;color:var(--ink);margin-right:auto}
+nav.main{display:flex;gap:4px;overflow-x:auto}
+nav.main a{padding:0 14px;min-height:42px;display:inline-flex;align-items:center;border-radius:10px;text-decoration:none;color:var(--mute);font-weight:500;flex:none}
+nav.main a:hover{color:var(--ink)}
+nav.main a.on{background:var(--soft);color:var(--ink)}
+.who{display:flex;align-items:center;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border-radius:10px;background:var(--soft);font-weight:500;text-decoration:none;color:var(--ink)}
+.chip b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;font-size:13px}
+@media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}}
+main{padding-bottom:64px}
 </style>
 </head>
 <body>
 <div class="edge" aria-hidden="true"><i style="background:#E40303"></i><i style="background:#FF8C00"></i><i style="background:#FFED00"></i><i style="background:#008026"></i><i style="background:#004CFF"></i><i style="background:#732982"></i></div>
 <header><div class="wrap">
   <a class="logo" href="#home">Pride flag quiz</a>
-  <nav>
-    <a class="tab" href="#home" data-v="home">Quizzes</a>
-    <a class="tab" href="#boards" data-v="boards">Leaderboards</a>
-    <a class="tab" href="#me" data-v="me" id="meTab" hidden>My scores</a>
-    <a class="tab" href="/admin" id="adminTab" hidden>Admin</a>
-    <span id="who"></span>
+  <nav class="main" aria-label="Main">
+    <a href="#home" data-v="home">Play</a>
+    <a href="#boards" data-v="boards" id="navBoards">Leaderboards</a>
+    <a href="#me" data-v="me" id="navMe" hidden>My scores</a>
+    <a href="/admin" id="navAdmin" hidden>Admin</a>
   </nav>
+  <div class="who" id="who"></div>
 </div></header>
 
 <main class="wrap">
   <div id="banner"></div>
 
   <!-- HOME -->
-  <section id="v-home">
-    <h1>Pick a quiz</h1>
-    <p class="muted">Get flags right first time for a higher score, and finish fast for bonus points. Your best run on each quiz counts towards the points leaderboard.</p>
+  <style>
+  .hero{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;margin:6px 0 4px}
+  .hero p{margin:0;max-width:56ch}
+  .diffbox{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .diffbox small{color:var(--mute);font-size:14px;max-width:44ch;min-height:2.6em}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+  .qc{position:relative;display:flex;flex-direction:column;text-align:left;padding:0;border:1px solid var(--line);background:var(--card);border-radius:16px;overflow:hidden;text-decoration:none;color:var(--ink);transition:transform .12s,box-shadow .12s}
+  .qc:hover{transform:translateY(-2px);box-shadow:0 10px 24px -16px #0007}
+  .qc .strip{display:flex;height:54px}.qc .strip i{flex:1}
+  .qc .in{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px;flex:1}
+  .qc b{font-size:17px;line-height:1.25}
+  .qc .set{font-size:14px;color:var(--mute)}
+  .qc .foot{margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+  .qc .best{font-weight:500;color:var(--acc)}
+  .qc.off{opacity:.5;pointer-events:none}
+  </style>
+  <section id="v-home" hidden>
+    <div class="hero">
+      <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score. Finish fast for bonus points. Your best run on each quiz counts towards the points leaderboard.</p></div>
+      <div class="diffbox"><div class="seg" id="homeDiff" role="group" aria-label="Difficulty"></div><small id="homeDiffBlurb"></small></div>
+    </div>
     <div id="groups"></div>
+  </section>
+
+  <!-- QUIZ DETAIL -->
+  <style>
+  .detail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:start;margin-top:4px}
+  @media(max-width:820px){.detail{grid-template-columns:minmax(0,1fr)}}
+  .qstrip{display:flex;height:48px;border-radius:12px;overflow:hidden;margin-bottom:14px}.qstrip i{flex:1}
+  .howto{margin:10px 0 18px;padding-left:20px}.howto li{margin:4px 0}
+  .startrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+  .bests{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+  .bests div{background:var(--soft);border-radius:12px;padding:10px 12px}
+  .bests span{display:block;font-size:13px;color:var(--mute)}
+  .bests b{font-variant-numeric:tabular-nums}
+  .bests .cur{outline:2px solid var(--acc)}
+  @media(max-width:480px){.bests{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <section id="v-quiz" hidden>
+    <a class="back" href="#home">← All quizzes</a>
+    <div class="detail">
+      <div class="panel">
+        <div id="qStrip"></div>
+        <h1 id="qTitle"></h1>
+        <p class="muted" id="qBlurb" style="margin:0"></p>
+        <ul class="howto" id="qHow"></ul>
+        <div class="diffbox"><div class="seg" id="qDiff" role="group" aria-label="Difficulty"></div><small id="qDiffBlurb"></small></div>
+        <div class="bests" id="qBests"></div>
+        <div class="startrow"><button class="btn pri big" id="qStart">Start</button><span class="muted" id="qEnter">or press Enter</span></div>
+      </div>
+      <div>
+        <h2 style="margin-top:0">Top scores <span id="qTopPill"></span></h2>
+        <div id="qTop"></div>
+        <p><a href="#boards" id="qBoardLink">Full leaderboard →</a></p>
+      </div>
+    </div>
   </section>
 
   <!-- PLAY -->
   <style>
-  .bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px}
-  .ask{flex:1 1 260px}.ask small{display:block;color:var(--mute);font-size:14px}
-  .ask b{font-size:clamp(22px,3vw,30px);line-height:1.1;font-weight:700;color:var(--acc)}
+  .bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+  .ask{flex:1 1 260px}.ask small{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mute);font-size:14px}
+  .ask b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.15;font-weight:700;color:var(--acc)}
   .stats{display:flex;gap:20px;font-variant-numeric:tabular-nums}
   .stats div{text-align:right;white-space:nowrap}.stats span{display:block;font-size:13px;color:var(--mute)}.stats strong{font-size:20px;font-weight:500}
   .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
@@ -92,7 +160,9 @@ h2{margin:28px 0 12px;font-size:20px}
   .solo{max-width:720px;margin:0 auto}
   .big{border-radius:14px;overflow:hidden;box-shadow:0 14px 40px -18px #0008;margin-bottom:18px}
   .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .opts button{min-height:56px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:500;text-align:left;display:flex;gap:10px;align-items:center}
+  .opts button:hover:not(:disabled){border-color:var(--acc)}
   .opts kbd{font:500 13px Rubik;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
   .opts .right{background:var(--ok1);color:#fff;border-color:var(--ok1)}
   .opts .wrong{background:var(--bad);color:#fff;border-color:var(--bad);opacity:.85}
@@ -104,17 +174,17 @@ h2{margin:28px 0 12px;font-size:20px}
   .build button.sel{outline:4px solid var(--acc);outline-offset:-4px}
   .pal{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
   .pal button{width:48px;height:48px;border-radius:12px;border:2px solid var(--line)}
-  @media(max-width:600px){.board{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.stats{gap:14px}.opts{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:600px){.board{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.stats{gap:14px}.opts,.opts.three{grid-template-columns:minmax(0,1fr)}}
   </style>
   <section id="v-play" hidden>
     <div class="bar">
-      <div class="ask" aria-live="polite"><small id="askLbl"></small><b id="askName">—</b></div>
+      <div class="ask" aria-live="polite"><small><span id="pTitle"></span><span id="pDiff"></span><span id="askLbl"></span></small><b id="askName">—</b></div>
       <div class="stats">
         <div><span>Progress</span><strong id="sProg">0/0</strong></div>
         <div><span>First try</span><strong id="sScore">0</strong></div>
         <div><span>Time</span><strong id="sTime">0:00</strong></div>
       </div>
-      <button class="btn" id="quit">Quit</button>
+      <button class="btn" id="quit" title="Esc">Quit</button>
     </div>
     <div id="stage"></div>
   </section>
@@ -123,35 +193,60 @@ h2{margin:28px 0 12px;font-size:20px}
   <style>
   .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 16px}
   select{font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
-  .seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
-  .seg button{border:0;background:none;padding:0 14px;min-height:40px;border-radius:9px;font-weight:500;color:var(--mute)}
-  .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
-  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
-  th{font-size:13px;color:var(--mute);font-weight:500}
-  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  tr.mine td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
-  .empty{padding:28px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px}
   </style>
   <section id="v-boards" hidden>
     <h1>Leaderboards</h1>
-    <div class="tools">
-      <select id="bQuiz" aria-label="Leaderboard"></select>
-      <div class="seg" role="group" aria-label="Ranking" id="bKind">
+    <div class="seg" id="bTab" role="group" aria-label="Leaderboard type" style="margin-bottom:12px">
+      <button data-t="points" aria-pressed="true" id="bTabPoints">Points</button>
+      <button data-t="quiz" aria-pressed="false">By quiz</button>
+    </div>
+    <div class="tools" id="bTools">
+      <select id="bQuiz" aria-label="Quiz"></select>
+      <div class="seg" id="bDiff" role="group" aria-label="Difficulty"></div>
+      <div class="seg" id="bKind" role="group" aria-label="Ranking">
         <button data-k="best" aria-pressed="true">Best scores</button>
-        <button data-k="speed" aria-pressed="false">Speedruns (100% only)</button>
+        <button data-k="speed" aria-pressed="false" id="bKindSpeed">Speedruns</button>
       </div>
     </div>
     <div id="bOut"></div>
   </section>
 
   <!-- ME -->
+  <style>
+  .namecard{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+  .namecard .big-name{font-size:28px;font-weight:700}
+  .uform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin-top:14px}
+  .uform input{font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);flex:1 1 220px}
+  .ucheck{min-height:24px;margin:6px 0 0;font-size:14px}
+  .ucheck.ok{color:var(--ok1)}.ucheck.no{color:var(--bad)}
+  </style>
   <section id="v-me" hidden>
     <h1>My scores</h1>
+    <div class="panel namecard">
+      <div><span class="muted">Your username</span><div class="big-name" id="mName"></div></div>
+      <button class="btn" id="mEdit">Change username</button>
+    </div>
+    <form class="panel" id="mForm" hidden style="margin-top:12px">
+      <label for="mInput"><b>New username</b></label>
+      <div class="uform"><input id="mInput" maxlength="20" autocomplete="off" spellcheck="false"><button class="btn pri">Save</button><button type="button" class="btn" id="mCancel">Cancel</button></div>
+      <p class="ucheck" id="mCheck"></p>
+      <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -. You can change it once a week.</p>
+    </form>
     <h2>Personal bests</h2>
     <div id="mBest"></div>
     <h2>Recent runs</h2>
     <div id="mRuns"></div>
+  </section>
+
+  <!-- WELCOME: pick a username -->
+  <section id="v-welcome" hidden>
+    <form class="panel" id="wForm" style="max-width:560px;margin:24px auto">
+      <h1>Pick a username</h1>
+      <p class="muted">This is how you'll show up on the leaderboards. Keep it friendly: admins can reset names that aren't.</p>
+      <div class="uform"><input id="wInput" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Username" placeholder="e.g. rainbow_rex"><button class="btn pri">Let's go</button></div>
+      <p class="ucheck" id="wCheck"></p>
+      <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -.</p>
+    </form>
   </section>
 </main>
 
@@ -159,10 +254,10 @@ h2{margin:28px 0 12px;font-size:20px}
 .ov{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:16px;background:#0008}
 .ov.on{display:grid}
 .sheet{width:min(520px,100%);max-height:90vh;overflow:auto;background:var(--card);border-radius:18px;padding:26px}
-.sheet h2{margin:0;font-size:28px;line-height:1.1}
-.sheet .bigN{font-size:52px;font-weight:700;color:var(--acc);line-height:1;margin:12px 0 6px}
+.sheet h2{margin:0;font-size:24px;line-height:1.15}
+.sheet .bigN{font-size:56px;font-weight:700;color:var(--acc);line-height:1;margin:14px 0 6px}
 .sheet p{margin:6px 0;color:var(--mute)}
-.sheet .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.sheet .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 </style>
 <div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="rTitle"><div class="sheet" id="sheet"></div></div>
 
@@ -174,54 +269,131 @@ const fmt = ms => { if (ms == null) return '—'; const s = ms / 1000, m = Math.
 const api = async (path, body) => {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; e.body = j; throw e; }
   return j;
 };
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const STRIPES = { all: ['E40303','FF8C00','FFED00','008026','004CFF','732982'], s: ['D60270','D60270','9B4F96','0038A8','0038A8'], g: ['5BCEFA','F5A9B8','FFFFFF','F5A9B8','5BCEFA'], c: ['000000','784F17','E40303','FF8C00','FFED00','008026','004CFF','732982'],
   'type-all': ['FCF434','FFFFFF','9C59D1','2C2C2C'], 'sprint-10': ['FF218C','FFD800','21B1FF'], 'colour-builder': ['D52D00','FF9A56','FFFFFF','D362A4','A30262'] };
-const strip = q => `<span class="strip">${(STRIPES[q.id] || STRIPES[q.set] || STRIPES.all).map(c => `<svg viewBox="0 0 10 10" preserveAspectRatio="none"><rect width="10" height="10" fill="#${c}"/></svg>`).join('')}</span>`;
-
-let ME = null, BESTS = {}, QUIZZES = [];
+const stripes = q => (STRIPES[q.id] || STRIPES[q.set] || STRIPES.all).map(c => `<i style="background:#${c}"></i>`).join('');
+const HOW = {
+  find: ['A flag name appears at the top.', 'Click the matching flag on the board.', 'Green means first try. Miss too often and the answer flashes red.'],
+  name: ['A flag appears.', 'Pick its name from the choices, or press the number keys.', 'First-try answers count towards your score.'],
+  type: ['A flag appears with no choices.', 'Type its name. Common short names work too, like "enby" or "ace".', 'Stuck? Skip it.'],
+  colour: ['You get a flag name and empty stripes.', 'Click colours to fill the stripes from top to bottom, then press Check.', 'Click a stripe to change it.'],
+};
+let ME = null, FLAGS = {}, BESTS = {}, QUIZZES = [], DIFFS = [];
+let DIFF = store.get('pfq-diff') || 'medium';
+const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
+const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
 async function loadMe() {
   const j = await api('/api/me');
-  ME = j.user; BESTS = Object.fromEntries((j.bests || []).map(b => [b.quiz_id, b]));
+  ME = j.user; FLAGS = j.flags || {};
+  BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
-    ? `<span class="chip">${esc(ME.name)}</span> <button class="btn" id="logout">Sign out</button>`
-    : `<a class="btn pri" href="/auth/login">Sign in with Hack Club</a>`;
-  $('meTab').hidden = !ME; $('adminTab').hidden = !ME?.admin;
-  $('banner').innerHTML = ME?.banned ? `<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`
-    : !ME ? `<p class="notice">You're playing as a guest, so your scores won't be saved. <a href="/auth/login">Sign in with Hack Club</a> to keep them and join the leaderboards.</p>` : '';
-  const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.' }[new URLSearchParams(location.search).get('signin')];
-  if (why) { $('banner').insertAdjacentHTML('afterbegin', `<p class="notice bad">${esc(why)}</p>`); history.replaceState(null, '', location.pathname + location.hash); }
-  const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.hash = '#home'; location.reload(); };
+    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
+    : `<a class="btn pri" href="/auth/login">Sign in<span class="long">&nbsp;with Hack Club</span></a>`;
+  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin;
+  $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
+  const notes = [];
+  const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.', closed: 'New sign-ups are closed right now. Check back soon.' }[new URLSearchParams(location.search).get('signin')];
+  if (why) { notes.push(`<p class="notice bad">${esc(why)}</p>`); history.replaceState(null, '', location.pathname + location.hash); }
+  if (FLAGS.maintenance && !ME?.admin) notes.push(`<p class="notice warn">The quiz is down for maintenance, so runs can't start right now. Leaderboards still work.</p>`);
+  if (ME?.banned) notes.push(`<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`);
+  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="/auth/login">Sign in with Hack Club</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="/auth/login">Sign in with Hack Club</a> to play.</p>`);
+  $('banner').innerHTML = notes.join('');
+  const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.href = '/'; };
 }
 
+// ---------- difficulty ----------
+function diffSeg(el, cur, onPick) {
+  el.innerHTML = DIFFS.map(d => `<button data-d="${d.id}" aria-pressed="${d.id === cur}" ${d.enabled ? '' : 'disabled title="Switched off right now"'} style="--c:var(--${d.id})"><i></i>${esc(d.label)}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) onPick(b.dataset.d); };
+}
+function setDiff(id) { if (!DIFFS.find(d => d.id === id)?.enabled) id = 'medium'; DIFF = id; store.set('pfq-diff', id); }
+const diffBlurb = id => { const d = DIFFS.find(x => x.id === id); return d.blurb + (d.mult !== 1 ? ` Points ×${d.mult}.` : ''); };
+
+// ---------- HOME ----------
 function renderHome() {
-  const groups = [['Find the flag', q => q.mode === 'find'], ['Name the flag', q => q.mode === 'name' && !q.count], ['Challenges', q => q.mode === 'type' || q.count]];
-  $('groups').innerHTML = groups.map(([t, fn]) => `<h2>${t}</h2><div class="grid">${QUIZZES.filter(fn).map(q => {
-    const b = BESTS[q.id];
-    return `<button class="qc" data-q="${esc(q.id)}">${strip(q)}<span class="in"><b>${esc(q.mode === 'find' || (q.mode === 'name' && !q.count) ? q.setName : q.title)}</b>
-      <span class="set">${esc(q.blurb)}</span>${b ? `<span class="best">Best: ${b.score}% in ${fmt(b.duration_ms)}</span>` : ''}</span></button>`;
-  }).join('')}</div>`).join('');
+  setDiff(DIFF);
+  diffSeg($('homeDiff'), DIFF, id => { setDiff(id); renderHome(); });
+  $('homeDiffBlurb').textContent = diffBlurb(DIFF);
+  const groups = [['Find the flag', q => q.mode === 'find'], ['Name the flag', q => q.mode === 'name' && !q.count], ['Challenges', q => q.mode === 'type' || q.mode === 'colour' || q.count]];
+  $('groups').innerHTML = groups.map(([t, fn]) => {
+    const qs = QUIZZES.filter(fn); if (!qs.length) return '';
+    return `<h2>${t}</h2><div class="grid">${qs.map(q => {
+      const b = BESTS[q.id + ':' + DIFF];
+      const label = q.mode === 'find' || (q.mode === 'name' && !q.count) ? q.setName : q.title;
+      return `<a class="qc${q.enabled ? '' : ' off'}" href="#quiz/${esc(q.id)}" ${q.enabled ? '' : 'aria-disabled="true" tabindex="-1"'}><span class="strip" aria-hidden="true">${stripes(q)}</span><span class="in"><b>${esc(label)}</b><span class="set">${esc(q.blurb)}</span>
+        <span class="foot">${q.enabled ? (b ? `<span class="best">Best ${b.score}% · ${fmt(b.duration_ms)}</span>` : '<span class="muted">Not played yet</span>') : '<span class="muted">Switched off</span>'}<span aria-hidden="true">→</span></span></span></a>`;
+    }).join('')}</div>`;
+  }).join('');
 }
-$('groups').addEventListener('click', e => { const b = e.target.closest('.qc'); if (b) location.hash = '#play/' + b.dataset.q; });
 
-// ---------------- PLAY ----------------
-let R = null, tick = null;
+// ---------- QUIZ DETAIL ----------
+let detailQuiz = null;
+function renderQuiz(id) {
+  const q = QUIZZES.find(x => x.id === id);
+  if (!q) { location.hash = '#home'; return; }
+  detailQuiz = q; setDiff(DIFF);
+  $('qStrip').innerHTML = `<div class="qstrip" aria-hidden="true">${stripes(q)}</div>`;
+  $('qTitle').textContent = q.title; $('qBlurb').textContent = q.blurb;
+  $('qHow').innerHTML = HOW[q.mode].map(t => `<li>${esc(t)}</li>`).join('');
+  const paint = () => {
+    diffSeg($('qDiff'), DIFF, d => { setDiff(d); paint(); });
+    $('qDiffBlurb').textContent = diffBlurb(DIFF);
+    $('qBests').innerHTML = DIFFS.map(x => { const b = BESTS[q.id + ':' + x.id]; return `<div class="${x.id === DIFF ? 'cur' : ''}"><span>${esc(x.label)} best</span><b>${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</b></div>`; }).join('');
+    const blocked = !q.enabled ? 'This quiz is switched off' : FLAGS.maintenance && !ME?.admin ? 'Down for maintenance' : ME?.banned ? 'Your account is banned' : !ME && !FLAGS.guest_play ? 'Sign in to play' : '';
+    $('qStart').disabled = !!blocked; $('qStart').textContent = blocked || `Start ${diffLabel(DIFF).toLowerCase()} run`;
+    $('qEnter').hidden = !!blocked;
+    $('qTopPill').innerHTML = diffPill(DIFF);
+    $('qBoardLink').href = `#boards/${q.id}/${DIFF}`;
+    $('qBoardLink').hidden = !FLAGS.leaderboards;
+    loadTop(q.id, DIFF);
+  };
+  paint();
+}
+async function loadTop(id, diff) {
+  if (!FLAGS.leaderboards) { $('qTop').innerHTML = '<div class="empty">Leaderboards are switched off right now.</div>'; return; }
+  $('qTop').innerHTML = '<p class="muted">Loading…</p>';
+  try {
+    const rows = await api(`/api/leaderboard/${encodeURIComponent(id)}?difficulty=${diff}&limit=5`);
+    if (detailQuiz?.id !== id || DIFF !== diff) return;
+    $('qTop').innerHTML = rows.length ? boardTable(rows) : '<div class="empty">No scores on this difficulty yet. Be the first!</div>';
+  } catch (e) { $('qTop').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$('qStart').onclick = () => { if (detailQuiz) location.hash = `#play/${detailQuiz.id}/${DIFF}`; };
+
+// ---------- PLAY ----------
+let R = null, tick = null, quitArmed = false;
 function stopRun() { clearInterval(tick); R = null; $('ov').classList.remove('on'); }
-$('quit').onclick = () => { stopRun(); location.hash = '#home'; };
+function quit() {
+  const id = R?.quiz.id || detailQuiz?.id;
+  if (R && !R.finished && !quitArmed) { quitArmed = true; $('quit').textContent = 'Click again to quit'; setTimeout(() => { quitArmed = false; $('quit').textContent = 'Quit'; }, 3000); return; }
+  stopRun(); location.hash = id ? '#quiz/' + id : '#home';
+}
+$('quit').onclick = quit;
 
-async function startRun(quizId) {
-  stopRun();
+async function startRun(quizId, diff) {
+  stopRun(); quitArmed = false; $('quit').textContent = 'Quit';
   const quiz = QUIZZES.find(q => q.id === quizId);
   if (!quiz) { location.hash = '#home'; return; }
+  detailQuiz = quiz; setDiff(diff || DIFF);
+  $('pTitle').textContent = quiz.title; $('pDiff').innerHTML = diffPill(DIFF);
+  $('askName').textContent = '…'; $('askLbl').textContent = '';
+  $('sProg').textContent = '0/0'; $('sScore').textContent = '0'; $('sTime').textContent = '0:00';
   $('stage').innerHTML = '<p class="muted">Shuffling flags…</p>';
   let j;
-  try { j = await api('/api/runs', { quizId }); } catch (e) { $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; return; }
+  try { j = await api('/api/runs', { quizId, difficulty: DIFF }); }
+  catch (e) {
+    if (e.body?.needsUsername) { location.hash = '#welcome'; return; }
+    $('askName').textContent = "Can't start";
+    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><a class="btn" href="#quiz/${esc(quizId)}">Back to the quiz</a>`; return;
+  }
   R = { ...j, quiz, busy: false, t0: Date.now(), first: 0, done: 0 };
-  $('askLbl').textContent = { find: 'Click on', name: 'Which flag is this?', type: 'Type the name of this flag', colour: 'Build this flag' }[R.mode];
-  tick = setInterval(() => { if (R) $('sTime').textContent = fmt(Date.now() - R.t0).replace(/\.\d$/, ''); }, 250);
+  $('askLbl').textContent = { find: '· Click on', name: '· Which flag is this?', type: '· Type the name', colour: '· Build this flag' }[R.mode];
+  tick = setInterval(() => { if (R && !R.finished) $('sTime').textContent = fmt(Date.now() - R.t0).replace(/\.\d$/, ''); }, 250);
   if (R.mode === 'find') $('stage').innerHTML = `<div class="board" id="board">${R.board.map(c => `<button class="card" data-t="${esc(c.t)}" aria-label="Flag">${c.svg}<span class="lbl"></span></button>`).join('')}</div>`;
   showQ(R.question); stats();
 }
@@ -231,15 +403,15 @@ function showQ(q) {
   R.q = q; R.sel = 0;
   if (R.mode === 'find') { $('askName').textContent = q.prompt; return; }
   $('askName').textContent = R.mode === 'colour' ? q.prompt : `Flag ${R.done + 1} of ${R.total}`;
-  if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><div class="opts" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
+  if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><div class="opts${q.options.length % 3 === 0 ? ' three' : ''}" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
   if (R.mode === 'type') {
-    $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flag name" placeholder="e.g. Bisexual"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg"></p></div>`;
+    $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
     $('guess').focus();
   }
   if (R.mode === 'colour') {
     R.pick = Array(q.stripes).fill(null);
     $('stage').innerHTML = `<div class="solo"><div class="build" id="build"></div><div class="pal" id="pal">${q.palette.map(c => `<button data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>
-      <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg">Click a colour to fill the next stripe, top to bottom. Click a stripe to change it.</p></div>`;
+      <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg">Click colours to fill the stripes from top to bottom. Click a stripe to change it.</p></div>`;
     drawBuild();
   }
 }
@@ -249,17 +421,18 @@ function drawBuild(show) {
 }
 
 async function send(payload, onResp) {
-  if (!R || R.busy) return; R.busy = true;
+  if (!R || R.busy || R.finished) return; R.busy = true;
   try {
     const r = await api(`/api/runs/${R.runId}/answer`, { key: R.key, ...payload });
     R.first = r.firstTry ?? R.first; R.done = r.answered ?? R.done; stats();
     await onResp(r);
     if (r.done) return finish(r.result);
-  } catch (e) { const m = $('msg'); if (m) m.textContent = e.message; else alertBar(e.message); }
+  } catch (e) { const m = $('msg'); if (m) m.textContent = e.message; else $('askLbl').textContent = e.message; }
   finally { if (R) R.busy = false; }
 }
-const alertBar = m => { $('askLbl').textContent = m; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const shake = el => { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); };
+const leftMsg = r => { const n = Math.max(0, (R.maxTries || 3) - r.tries); return `Not quite. ${n} ${n === 1 ? 'try' : 'tries'} left.`; };
 
 $('stage').addEventListener('click', e => {
   if (!R) return;
@@ -272,7 +445,7 @@ $('stage').addEventListener('click', e => {
         b.querySelector('.lbl').textContent = name; b.setAttribute('aria-label', name);
         if (r.question) showQ(r.question);
       } else {
-        b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+        shake(b);
         if (r.reveal?.hint) document.querySelector(`.card[data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint');
       }
     });
@@ -300,13 +473,13 @@ $('stage').addEventListener('click', e => {
 async function colourResp(r) {
   if (r.correct) { $('msg').textContent = r.tries ? 'Got it.' : 'Perfect, first try!'; await wait(600); }
   else if (r.reveal) { $('msg').textContent = `This is how ${r.reveal.name} goes.`; drawBuild(r.reveal.answer); await wait(1800); }
-  else { $('msg').textContent = `Not quite. ${3 - r.tries} ${3 - r.tries === 1 ? 'try' : 'tries'} left.`; $('build').classList.remove('no'); void $('build').offsetWidth; $('build').classList.add('no'); return; }
+  else { $('msg').textContent = leftMsg(r); shake($('build')); return; }
   if (r.question) showQ(r.question);
 }
 async function typeResp(r) {
   if (r.correct) { $('msg').textContent = r.tries ? 'Got it.' : 'Yes!'; await wait(450); }
   else if (r.reveal) { $('msg').textContent = `It was ${r.reveal.answer}.`; await wait(1600); }
-  else { $('msg').textContent = `Not quite. ${3 - r.tries} ${3 - r.tries === 1 ? 'try' : 'tries'} left.`; const g = $('guess'); g.select(); g.classList.remove('no'); void g.offsetWidth; g.classList.add('no'); return; }
+  else { $('msg').textContent = leftMsg(r); const g = $('guess'); g.select(); shake(g); return; }
   if (r.question) showQ(r.question);
 }
 document.addEventListener('submit', e => {
@@ -315,78 +488,125 @@ document.addEventListener('submit', e => {
   send({ answer: v }, typeResp);
 });
 document.addEventListener('keydown', e => {
-  if (R?.mode === 'name' && /^[1-4]$/.test(e.key) && !$('ov').classList.contains('on')) $('opts')?.children[e.key - 1]?.click();
+  const tag = e.target.tagName;
+  if (e.key === 'Escape' && !$('v-play').hidden) { quit(); return; }
+  if (R?.mode === 'name' && /^[1-6]$/.test(e.key) && !$('ov').classList.contains('on')) $('opts')?.children[e.key - 1]?.click();
+  if (e.key === 'Enter' && !$('v-quiz').hidden && !['INPUT', 'BUTTON', 'A', 'SELECT'].includes(tag) && !$('qStart').disabled) $('qStart').click();
 });
 
 function finish(res) {
-  clearInterval(tick);
+  clearInterval(tick); R.finished = true;
   $('sTime').textContent = fmt(res.durationMs);
   $('askName').textContent = 'All done!';
-  const pb = res.previousBest;
+  const pb = res.previousBest, q = R.quiz;
   const better = pb && (res.score > pb.score || (res.score === pb.score && res.durationMs < pb.durationMs));
-  let line = `${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.`;
-  let extra = '';
+  let extra;
   if (res.guest) extra = `<p>Guest run, so it wasn't saved. <a href="/auth/login">Sign in with Hack Club</a> to keep your scores.</p>`;
-  else if (res.flagged) extra = `<p>This run was unusually fast, so it's waiting for a quick check before it shows on the leaderboard. If it was legit, it'll appear once it's approved.</p>`;
-  else extra = `<p>${res.points} points.${res.rank ? ` That's #${res.rank} on this quiz.` : ''}</p>` + (pb ? `<p>${better ? 'New personal best!' : `Your best is ${pb.score}% in ${fmt(pb.durationMs)}.`}</p>` : '<p>First run on this quiz. Nice.</p>');
-  $('sheet').innerHTML = `<h2 id="rTitle">${esc(R.quiz.title)}</h2><div class="bigN">${res.score}%</div><p>${line}</p>${extra}
-    <div class="row"><button class="btn pri" id="again">Play again</button><a class="btn" href="#boards/${esc(R.quiz.id)}">Leaderboard</a><a class="btn" href="#home">All quizzes</a></div>`;
+  else if (res.flagged) extra = `<p>This run was unusually fast, so it's waiting for a quick check before it shows on the leaderboard.</p>`;
+  else extra = `<p><b style="color:var(--ink)">${res.points} points</b>${res.rank ? ` · #${res.rank} on ${esc(diffLabel(res.difficulty).toLowerCase())}` : ''}</p>` + (pb ? `<p>${better ? 'New personal best!' : `Your best is ${pb.score}% in ${fmt(pb.durationMs)}.`}</p>` : '<p>First run on this quiz and difficulty. Nice.</p>');
+  const up = res.difficulty === 'easy' ? 'medium' : res.difficulty === 'medium' ? 'hard' : null;
+  const harder = res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
+  $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2><div style="margin-top:6px">${diffPill(res.difficulty)}</div><div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}
+    <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
   $('ov').classList.add('on'); $('again').focus();
-  $('again').onclick = () => startRun(R.quiz.id);
+  $('again').onclick = () => startRun(q.id, res.difficulty);
   $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
   loadMe().catch(() => {});
 }
 
-// ---------------- BOARDS ----------------
-let bKind = 'best';
-async function renderBoards(quizId) {
+// ---------- BOARDS ----------
+let bTab = 'points', bKind = 'best', bDiff = null;
+const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
+async function renderBoards(quizId, diff) {
+  if (quizId) bTab = 'quiz';
+  if (!FLAGS.points) bTab = 'quiz';
+  $('bTabPoints').disabled = !FLAGS.points;
+  [...$('bTab').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.t === bTab));
+  $('bTools').hidden = bTab !== 'quiz';
   const sel = $('bQuiz');
-  if (!sel.options.length) sel.innerHTML = `<option value="points">Points (all quizzes)</option>` + QUIZZES.map(q => `<option value="${esc(q.id)}">${esc(q.title)}</option>`).join('');
-  sel.value = quizId || sel.value || 'points';
-  $('bKind').hidden = sel.value === 'points';
+  if (!sel.options.length) sel.innerHTML = QUIZZES.map(q => `<option value="${esc(q.id)}">${esc(q.title)}</option>`).join('');
+  if (quizId) sel.value = quizId;
+  bDiff = diff || bDiff || DIFF;
+  diffSeg($('bDiff'), bDiff, d => { location.hash = `#boards/${sel.value}/${d}`; });
+  $('bKindSpeed').disabled = !FLAGS.speedruns; if (!FLAGS.speedruns) bKind = 'best';
+  [...$('bKind').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === bKind));
   $('bOut').innerHTML = '<p class="muted">Loading…</p>';
   try {
-    if (sel.value === 'points') {
+    if (bTab === 'points') {
       const rows = await api('/api/leaderboard/points');
-      $('bOut').innerHTML = rows.length ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Points</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.name ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.points.toLocaleString()}</td></tr>`).join('')}</tbody></table>
-        <p class="muted">Points add up your best run on every quiz: 10 per first-try flag, plus up to the same again for speed.</p>` : '<div class="empty">No scores yet. Be the first!</div>';
+      $('bOut').innerHTML = rows.length ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Points</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.points.toLocaleString()}</td></tr>`).join('')}</tbody></table>
+        <p class="muted">Points add up your best run on every quiz: 10 per first-try flag plus up to the same again for speed, then ×0.5 on easy and ×1.5 on hard.</p>` : '<div class="empty">No scores yet. Be the first!</div>';
     } else {
-      const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}${bKind === 'speed' ? '?speedrun=1' : ''}`);
-      $('bOut').innerHTML = rows.length ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.name ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`
-        : `<div class="empty">${bKind === 'speed' ? 'No perfect runs yet. Get every flag first time to set a speedrun.' : 'No scores yet. Be the first!'}</div>`;
+      const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}?difficulty=${bDiff}${bKind === 'speed' ? '&speedrun=1' : ''}`);
+      $('bOut').innerHTML = rows.length ? boardTable(rows) : `<div class="empty">${bKind === 'speed' ? 'No perfect runs yet. Get every flag first time to set a speedrun.' : 'No scores yet. Be the first!'}</div>`;
     }
-  } catch (e) { $('bOut').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; }
+  } catch (e) { $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
-$('bQuiz').onchange = () => { location.hash = $('bQuiz').value === 'points' ? '#boards' : '#boards/' + $('bQuiz').value; };
-$('bKind').onclick = e => { const b = e.target.closest('button'); if (!b) return; bKind = b.dataset.k; [...$('bKind').children].forEach(x => x.setAttribute('aria-pressed', x === b)); renderBoards(); };
+$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { location.hash = '#boards'; renderBoards(); } };
+$('bQuiz').onchange = () => { location.hash = `#boards/${$('bQuiz').value}/${bDiff || DIFF}`; };
+$('bKind').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bKind = b.dataset.k; renderBoards($('bQuiz').value, bDiff); };
 
-// ---------------- ME ----------------
+// ---------- usernames ----------
+function liveCheck(input, out) {
+  let t;
+  input.oninput = () => {
+    clearTimeout(t); out.textContent = ''; out.className = 'ucheck';
+    const v = input.value.trim(); if (!v) return;
+    t = setTimeout(async () => {
+      const r = await api('/api/username-available?u=' + encodeURIComponent(v)).catch(() => null);
+      if (!r || input.value.trim() !== v) return;
+      out.textContent = r.ok ? `${v} is free.` : r.reason; out.className = 'ucheck ' + (r.ok ? 'ok' : 'no');
+    }, 300);
+  };
+}
+async function saveName(input, out) {
+  try { await api('/api/me/username', { username: input.value.trim() }); await loadMe(); return true; }
+  catch (e) { out.textContent = e.message; out.className = 'ucheck no'; return false; }
+}
+liveCheck($('wInput'), $('wCheck')); liveCheck($('mInput'), $('mCheck'));
+$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) location.hash = '#home'; };
+$('mEdit').onclick = () => { $('mForm').hidden = false; $('mInput').value = ME.username; $('mCheck').textContent = ''; $('mInput').select(); };
+$('mCancel').onclick = () => { $('mForm').hidden = true; };
+$('mForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('mInput'), $('mCheck'))) renderMe(); };
+
 async function renderMe() {
   if (!ME) { location.hash = '#home'; return; }
-  const title = id => QUIZZES.find(q => q.id === id)?.title || id;
-  $('mBest').innerHTML = Object.keys(BESTS).length ? `<table><thead><tr><th>Quiz</th><th class="n">Best</th><th class="n">Time</th><th class="n">Points</th></tr></thead><tbody>${QUIZZES.filter(q => BESTS[q.id]).map(q => { const b = BESTS[q.id]; return `<tr><td><a href="#play/${esc(q.id)}">${esc(q.title)}</a></td><td class="n">${b.score}%</td><td class="n">${fmt(b.duration_ms)}</td><td class="n">${b.points}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No runs yet. Pick a quiz to get started.</div>';
+  $('mName').textContent = ME.username;
+  $('mForm').hidden = true;
+  $('mEdit').disabled = !ME.canChangeUsername;
+  $('mEdit').textContent = ME.canChangeUsername ? 'Change username' : FLAGS.username_changes ? `You can change it again on ${new Date(ME.nextUsernameChange).toLocaleDateString()}` : 'Username changes are off';
+  const played = QUIZZES.filter(q => DIFFS.some(d => BESTS[q.id + ':' + d.id]));
+  $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
   try {
     const runs = await api('/api/me/runs');
-    $('mRuns').innerHTML = runs.length ? `<table><thead><tr><th>Quiz</th><th class="n">Score</th><th class="n">Time</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No runs yet.</div>';
-  } catch (e) { $('mRuns').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; }
+    const title = id => QUIZZES.find(q => q.id === id)?.title || id;
+    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
+  } catch (e) { $('mRuns').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
-// ---------------- ROUTER ----------------
+// ---------- ROUTER ----------
+const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome'];
 function route() {
-  const [v, arg] = (location.hash.slice(1) || 'home').split('/');
-  const view = ['home', 'play', 'boards', 'me'].includes(v) ? v : 'home';
-  if (view !== 'play') stopRun();
-  for (const s of ['home', 'play', 'boards', 'me']) $('v-' + s).hidden = s !== view;
-  document.querySelectorAll('nav a.tab[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === view));
-  if (view === 'home') renderHome();
-  if (view === 'play') startRun(arg);
-  if (view === 'boards') renderBoards(arg);
-  if (view === 'me') renderMe();
+  let [v, a, b] = (location.hash.slice(1) || 'home').split('/');
+  if (!VIEWS.includes(v)) v = 'home';
+  if (ME && !ME.username && v !== 'boards') v = 'welcome';
+  if (v === 'welcome' && (!ME || ME.username)) v = 'home';
+  if (v !== 'play') stopRun();
+  for (const s of VIEWS) $('v-' + s).hidden = s !== v;
+  const navV = v === 'quiz' || v === 'play' ? 'home' : v;
+  document.querySelectorAll('nav.main a[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === navV));
+  if (v === 'home') renderHome();
+  if (v === 'quiz') renderQuiz(a);
+  if (v === 'play') startRun(a, b);
+  if (v === 'boards') renderBoards(a, b);
+  if (v === 'me') renderMe();
+  if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
 (async () => {
-  [QUIZZES] = await Promise.all([api('/api/quizzes'), loadMe().catch(() => {})]);
+  const [qz] = await Promise.all([api('/api/quizzes'), loadMe().catch(() => {})]);
+  QUIZZES = qz.quizzes; DIFFS = qz.difficulties;
   route();
 })();
 }

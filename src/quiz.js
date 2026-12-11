@@ -46,7 +46,20 @@ export const QUIZZES = [
   { id: 'type-all', mode: 'type', set: 'all', title: 'Type the name: All flags', short: 'Type the name', blurb: 'No choices. Type what the flag is called.' },
   { id: 'sprint-10', mode: 'name', set: 'all', count: 10, title: 'Quick 10-flag sprint', short: 'Sprint', blurb: '10 random flags, four choices each. Go fast.' },
   { id: 'colour-builder', mode: 'colour', set: 'plain', count: 10, title: 'Colour builder', short: 'Colour builder', blurb: 'Rebuild 10 flags stripe by stripe from a palette.' },
-].map(q => ({ ...q, setName: SETS[q.set] || 'Striped flags' }));
+].map(q => ({ ...q, setName: SETS[q.set] || 'Striped flags', flag: q.id === 'sprint-10' ? 'quiz_sprint' : q.id === 'colour-builder' ? 'quiz_colour' : 'quiz_' + q.mode }));
+
+// Difficulty settings.
+// opts: choices in name mode. tries: misses before the answer is shown (hard = no second chance).
+// mult: points multiplier. palette: decoy colours in the colour builder (hard picks near-identical shades).
+export const DIFFS = {
+  easy: { id: 'easy', label: 'Easy', blurb: 'The best-known flags, three choices, a hint when typing, and forgiving spelling.', opts: 3, tries: 2, mult: 0.5, palette: 2, common: true, colourCount: 6 },
+  medium: { id: 'medium', label: 'Medium', blurb: 'Every flag in the set, four choices, three tries each.', opts: 4, tries: 3, mult: 1, palette: 6, colourCount: 10 },
+  hard: { id: 'hard', label: 'Hard', blurb: 'Six choices, one try only, exact spelling, and decoy shades in the colour builder.', opts: 6, tries: 1, mult: 1.5, palette: 10, near: true, colourCount: 12 },
+};
+export const diffOf = id => DIFFS[id] || DIFFS.medium;
+
+// Flags used in easy mode.
+const COMMON = new Set(['Rainbow pride', 'Progress pride', 'Transgender', 'Bisexual', 'Pansexual', 'Lesbian', 'Gay men (MLM)', 'Asexual', 'Aromantic', 'Non-binary', 'Genderfluid', 'Genderqueer', 'Agender', 'Intersex', 'Demisexual']);
 
 export const quizById = id => QUIZZES.find(q => q.id === id);
 
@@ -68,15 +81,24 @@ const tok = () => crypto.randomBytes(6).toString('base64url');
 
 // Flags with plain equal-ish stripes and at least 3 of them: good for the colour builder.
 const plainFlags = () => FLAGS.filter(f => !f.extra && f.stripes.length >= 3);
-const poolFor = q => q.set === 'plain' ? plainFlags() : FLAGS.filter(f => q.set === 'all' || f.set === q.set);
+function poolFor(q, d) {
+  const base = q.set === 'plain' ? plainFlags() : FLAGS.filter(f => q.set === 'all' || f.set === q.set);
+  if (!d.common) return base;
+  const easy = base.filter(f => COMMON.has(f.name));
+  return easy.length >= 4 ? easy : base;
+}
+const hex = c => [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
+const dist = (a, b) => { const [x, y] = [hex(a), hex(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 const colours = f => parse(f.stripes).map(([c]) => c);
 
 // Build the full private state of a new run.
-export function newRunState(q) {
-  const pool = poolFor(q);
+export function newRunState(q, diffId) {
+  const d = diffOf(diffId);
+  const pool = poolFor(q, d);
   let order = shuffle(pool);
-  if (q.count) order = order.slice(0, q.count);
-  const st = { mode: q.mode, i: 0, tries: 0, firstTry: 0, misses: 0, times: [], qs: [] };
+  const count = q.mode === 'colour' ? d.colourCount : q.count;
+  if (count) order = order.slice(0, count);
+  const st = { mode: q.mode, diff: d.id, maxTries: d.tries, i: 0, tries: 0, firstTry: 0, misses: 0, times: [], qs: [] };
   if (q.mode === 'find') {
     st.tokens = Object.fromEntries(pool.map(f => [f.id, tok()]));
     st.board = shuffle(pool).map(f => f.id);
@@ -84,12 +106,17 @@ export function newRunState(q) {
   for (const f of order) {
     const item = { f: f.id };
     if (q.mode === 'name') {
-      const others = shuffle(pool.filter(x => x.id !== f.id)).slice(0, 3);
+      // Hard mode draws decoys from every flag, not just the set, so there are always enough.
+      const decoys = d.id === 'hard' && q.set !== 'all' ? FLAGS : pool;
+      const others = shuffle(decoys.filter(x => x.id !== f.id)).slice(0, d.opts - 1);
       item.opts = shuffle([f, ...others]).map(x => ({ t: tok(), f: x.id }));
     }
     if (q.mode === 'colour') {
       const want = colours(f);
-      const extra = shuffle([...new Set(FLAGS.flatMap(colours))].filter(c => !want.includes(c))).slice(0, Math.max(4, 10 - new Set(want).size));
+      const all = [...new Set(FLAGS.flatMap(colours))].filter(c => !want.includes(c));
+      const extra = d.near
+        ? all.sort((a, b) => Math.min(...want.map(w => dist(a, w))) - Math.min(...want.map(w => dist(b, w)))).slice(0, d.palette)
+        : shuffle(all).slice(0, d.palette);
       item.palette = shuffle([...new Set([...want, ...extra])]);
     }
     st.qs.push(item);
@@ -111,7 +138,7 @@ export function publicQuestion(st) {
   switch (st.mode) {
     case 'find': return { prompt: f.name };
     case 'name': return { svg: svg(f), options: q.opts.map(o => ({ t: o.t, name: FLAGS[o.f].name })) };
-    case 'type': return { svg: svg(f) };
+    case 'type': return st.diff === 'easy' ? { svg: svg(f), hint: `Starts with "${f.name[0]}"` } : { svg: svg(f) };
     case 'colour': return { prompt: f.name, stripes: f.stripes.length, palette: q.palette.map(c => '#' + c) };
   }
 }
@@ -124,10 +151,12 @@ function lev(a, b) {
     d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
-export function typedMatches(f, input) {
-  const s = norm(input); if (!s) return false;
-  const cands = [norm(f.name), ...f.aliases.map(norm), norm(f.name).replace(/ flag$/, '')];
-  return cands.some(c => c === s || c === s.replace(/ flag$/, '') || (c.length >= 6 && lev(c, s) <= 1) || (c.length >= 10 && lev(c, s) <= 2));
+export function typedMatches(f, input, diff = 'medium') {
+  const s = norm(input).replace(/ flag$/, ''); if (!s) return false;
+  const cands = [norm(f.name), ...f.aliases.map(norm)];
+  if (diff === 'hard') return cands.includes(s);
+  if (diff === 'easy') return cands.some(c => c === s || (c.length >= 4 && lev(c, s) <= 2) || (c.length >= 9 && lev(c, s) <= 3));
+  return cands.some(c => c === s || (c.length >= 6 && lev(c, s) <= 1) || (c.length >= 10 && lev(c, s) <= 2));
 }
 
 export function isCorrect(st, answer) {
@@ -135,7 +164,7 @@ export function isCorrect(st, answer) {
   switch (st.mode) {
     case 'find': return answer === st.tokens[q.f];
     case 'name': return q.opts.some(o => o.t === answer && o.f === q.f);
-    case 'type': return typedMatches(f, answer);
+    case 'type': return typedMatches(f, answer, st.diff);
     case 'colour': {
       const want = colours(f).map(c => c.toUpperCase());
       return Array.isArray(answer) && answer.length === want.length && answer.every((c, k) => String(c).replace('#', '').toUpperCase() === want[k]);

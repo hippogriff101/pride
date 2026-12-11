@@ -4,7 +4,8 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import pg from 'pg';
 import crypto from 'node:crypto';
-import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName } from './quiz.js';
+import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf } from './quiz.js';
+import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isState } from './flags.js';
 import { SCHEMA } from './schema.js';
 
 const env = process.env;
@@ -58,7 +59,10 @@ app.use('*', async (c, next) => {
   }
   await next();
 });
+app.use('*', async (c, next) => { c.set('flags', resolveFlags(await loadFlags(q), c.get('user'))); await next(); });
 const me = c => c.get('user');
+const flag = (c, key) => !!c.get('flags')[key];
+const NAME = `COALESCE(u.username, 'player' || u.id)`;
 const needUser = c => { const u = me(c); if (!u) return c.json({ error: 'Sign in first' }, 401); };
 const needAdmin = c => { const u = me(c); if (!u) return c.json({ error: 'Sign in first' }, 401); if (!u.is_admin) return c.json({ error: 'Admins only' }, 403); };
 
@@ -79,19 +83,10 @@ app.get('/auth/login', c => {
   u.searchParams.set('client_id', env.HCA_CLIENT_ID);
   u.searchParams.set('redirect_uri', BASE_URL + '/auth/callback');
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'openid profile email slack_id');
+  u.searchParams.set('scope', 'openid profile email');
   u.searchParams.set('state', state);
   return c.redirect(u.toString());
 });
-
-async function slackName(slackId) {
-  if (!slackId || !env.SLACK_BOT_TOKEN) return null;
-  try {
-    const r = await fetch('https://slack.com/api/users.info?user=' + encodeURIComponent(slackId), { headers: { Authorization: 'Bearer ' + env.SLACK_BOT_TOKEN } });
-    const j = await r.json();
-    return j.ok ? (j.user.profile.display_name || j.user.profile.real_name || j.user.real_name || null) : null;
-  } catch { return null; }
-}
 
 app.get('/auth/callback', async c => {
   const { code, state } = c.req.query();
@@ -109,18 +104,19 @@ app.get('/auth/callback', async c => {
   if (!mr.ok) { console.error('HCA /me error', mr.status, await mr.text()); return c.redirect('/?signin=failed'); }
   const { identity: id } = await mr.json();
   const email = (id.primary_email || '').toLowerCase();
-  const display = (await slackName(id.slack_id)) || id.first_name || 'Hack Clubber';
+  const existing = await one('SELECT id FROM users WHERE hca_id = $1', [id.id]);
+  if (!existing && !resolveFlags(await loadFlags(q), { is_admin: ADMIN_EMAILS.includes(email) }).signups) return c.redirect('/?signin=closed');
   const u = await one(`
     INSERT INTO users (hca_id, slack_id, email, first_name, display_name, is_admin)
     VALUES ($1, $2, $3, $4, $5, $6)
     ON CONFLICT (hca_id) DO UPDATE SET slack_id = EXCLUDED.slack_id, email = EXCLUDED.email, first_name = EXCLUDED.first_name,
       display_name = EXCLUDED.display_name, is_admin = users.is_admin OR EXCLUDED.is_admin, last_seen = now()
-    RETURNING *`, [id.id, id.slack_id || null, email, id.first_name || null, display.slice(0, 40), ADMIN_EMAILS.includes(email)]);
+    RETURNING *`, [id.id, id.slack_id || null, email, id.first_name || null, (id.first_name || 'Player').slice(0, 40), ADMIN_EMAILS.includes(email)]);
   const sid = rid();
   await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '30 days')`, [sid, u.id]);
   await q(`INSERT INTO events (user_id, kind) VALUES ($1, 'login')`, [u.id]);
   setCookie(c, 'sid', sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
-  return c.redirect('/');
+  return c.redirect(u.username ? '/' : '/#welcome');
 });
 
 app.post('/auth/logout', async c => {
@@ -132,18 +128,62 @@ app.post('/auth/logout', async c => {
 
 // ---------- public API ----------
 app.get('/api/me', async c => {
-  const u = me(c);
-  if (!u) return c.json({ user: null });
-  const bests = (await q(`SELECT DISTINCT ON (quiz_id) quiz_id, score, duration_ms, points FROM runs
-    WHERE user_id = $1 AND status = 'finished' ORDER BY quiz_id, points DESC, duration_ms ASC`, [u.id])).rows;
-  return c.json({ user: { name: u.display_name, slackId: u.slack_id, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason }, bests });
+  const u = me(c), flags = c.get('flags');
+  if (!u) return c.json({ user: null, flags });
+  const bests = (await q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
+    WHERE user_id = $1 AND status = 'finished' AND NOT flagged ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id])).rows;
+  const nextChange = u.username_changed_at ? new Date(new Date(u.username_changed_at).getTime() + USERNAME_COOLDOWN_MS) : null;
+  return c.json({ flags, bests, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
+    canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
 });
 
-app.get('/api/quizzes', c => c.json(QUIZZES.map(({ id, title, short, blurb, mode, set, setName, count }) => ({ id, title, short, blurb, mode, set, setName, count }))));
+// ---------- usernames ----------
+const USERNAME_COOLDOWN_MS = 7 * 86400e3;
+const RESERVED = new Set(['admin', 'admins', 'administrator', 'mod', 'moderator', 'staff', 'hackclub', 'hack_club', 'hq', 'official', 'support', 'system', 'root', 'null', 'undefined', 'guest', 'anonymous', 'pride', 'orpheus', 'freddie']);
+function checkUsername(raw) {
+  const name = String(raw || '').trim();
+  if (name.length < 3 || name.length > 20) return [null, 'Usernames are 3 to 20 characters.'];
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) return [null, 'Use letters, numbers, _ and - only, starting with a letter or number.'];
+  if (RESERVED.has(name.toLowerCase()) || /^player\d+$/i.test(name)) return [null, 'That username is reserved. Pick another.'];
+  return [name, null];
+}
+app.get('/api/username-available', async c => {
+  const [name, err] = checkUsername(c.req.query('u'));
+  if (err) return c.json({ ok: false, reason: err });
+  const taken = await one('SELECT id FROM users WHERE lower(username) = lower($1)', [name]);
+  return c.json({ ok: !taken || taken.id === me(c)?.id, reason: taken && taken.id !== me(c)?.id ? 'That one is taken.' : null });
+});
+app.post('/api/me/username', async c => {
+  const r = needUser(c); if (r) return r;
+  const u = me(c);
+  const { username } = await c.req.json().catch(() => ({}));
+  const [name, err] = checkUsername(username);
+  if (err) return c.json({ error: err }, 400);
+  if (u.username) {
+    if (!flag(c, 'username_changes')) return c.json({ error: 'Username changes are switched off right now.' }, 403);
+    if (u.username_changed_at && Date.now() - new Date(u.username_changed_at) < USERNAME_COOLDOWN_MS) return c.json({ error: 'You can change your username once a week.' }, 429);
+  }
+  if (u.username === name) return c.json({ ok: true, username: name });
+  try {
+    await q('UPDATE users SET username = $2, username_changed_at = CASE WHEN username IS NULL THEN username_changed_at ELSE now() END WHERE id = $1', [u.id, name]);
+  } catch (e) {
+    if (e.code === '23505') return c.json({ error: 'That one is taken.' }, 409);
+    throw e;
+  }
+  return c.json({ ok: true, username: name });
+});
+
+app.get('/api/quizzes', c => {
+  const f = c.get('flags');
+  return c.json({
+    quizzes: QUIZZES.map(({ id, title, short, blurb, mode, set, setName, count, flag: fk }) => ({ id, title, short, blurb, mode, set, setName, count, enabled: !!f[fk] })),
+    difficulties: Object.values(DIFFS).map(d => ({ id: d.id, label: d.label, blurb: d.blurb, mult: d.mult, enabled: d.id === 'medium' || !!f['difficulty_' + d.id] })),
+  });
+});
 
 app.get('/api/me/runs', async c => {
   const r = needUser(c); if (r) return r;
-  const rows = (await q(`SELECT id, quiz_id, score, duration_ms, points, flagged, status, finished_at FROM runs
+  const rows = (await q(`SELECT id, quiz_id, difficulty, score, duration_ms, points, flagged, status, finished_at FROM runs
     WHERE user_id = $1 AND status IN ('finished','removed') ORDER BY finished_at DESC LIMIT 30`, [me(c).id])).rows;
   return c.json(rows);
 });
@@ -151,15 +191,16 @@ app.get('/api/me/runs', async c => {
 const BEST_PER_USER = `
   SELECT DISTINCT ON (r.user_id) r.user_id, r.score, r.duration_ms, r.points, r.finished_at
   FROM runs r JOIN users u ON u.id = r.user_id
-  WHERE r.quiz_id = $1 AND r.status = 'finished' AND NOT r.flagged AND u.banned_at IS NULL`;
+  WHERE r.quiz_id = $1 AND r.difficulty = $2 AND r.status = 'finished' AND NOT r.flagged AND u.banned_at IS NULL`;
 
 app.get('/api/leaderboard/points', async c => {
+  if (!flag(c, 'points')) return c.json({ error: 'The points leaderboard is switched off right now.' }, 403);
   const rows = (await q(`
     WITH best AS (
       SELECT DISTINCT ON (r.user_id, r.quiz_id) r.user_id, r.quiz_id, r.points
       FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL
       ORDER BY r.user_id, r.quiz_id, r.points DESC)
-    SELECT u.display_name AS name, SUM(b.points)::int AS points, COUNT(*)::int AS quizzes
+    SELECT ${NAME} AS name, SUM(b.points)::int AS points, COUNT(*)::int AS quizzes
     FROM best b JOIN users u ON u.id = b.user_id WHERE u.banned_at IS NULL
     GROUP BY u.id ORDER BY points DESC LIMIT 50`)).rows;
   return c.json(rows);
@@ -168,12 +209,15 @@ app.get('/api/leaderboard/points', async c => {
 app.get('/api/leaderboard/:quiz', async c => {
   const quiz = quizById(c.req.param('quiz')); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
   const speed = c.req.query('speedrun') === '1';
+  if (!flag(c, speed ? 'speedruns' : 'leaderboards')) return c.json({ error: 'This leaderboard is switched off right now.' }, 403);
+  const diff = diffOf(c.req.query('difficulty')).id;
+  const limit = Math.min(50, Math.max(1, +c.req.query('limit') || 50));
   const rows = (await q(`
-    SELECT u.display_name AS name, b.score, b.duration_ms, b.points FROM (
+    SELECT ${NAME} AS name, b.score, b.duration_ms, b.points FROM (
       ${BEST_PER_USER} ${speed ? 'AND r.score = 100' : ''}
       ORDER BY r.user_id, ${speed ? 'r.duration_ms ASC' : 'r.score DESC, r.duration_ms ASC'}) b
     JOIN users u ON u.id = b.user_id
-    ORDER BY ${speed ? 'b.duration_ms ASC' : 'b.score DESC, b.duration_ms ASC'} LIMIT 50`, [quiz.id])).rows;
+    ORDER BY ${speed ? 'b.duration_ms ASC' : 'b.score DESC, b.duration_ms ASC'} LIMIT $3`, [quiz.id, diff, limit])).rows;
   return c.json(rows);
 });
 
@@ -181,17 +225,23 @@ app.get('/api/leaderboard/:quiz', async c => {
 app.post('/api/runs', async c => {
   const u = me(c);
   if (u?.banned_at) return c.json({ error: 'Your account is banned from the quiz.' + (u.ban_reason ? ' Reason: ' + u.ban_reason : '') }, 403);
-  const { quizId } = await c.req.json().catch(() => ({}));
+  const { quizId, difficulty } = await c.req.json().catch(() => ({}));
   const quiz = quizById(quizId); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
+  const d = diffOf(difficulty);
+  if (flag(c, 'maintenance') && !u?.is_admin) return c.json({ error: 'The quiz is down for maintenance. Back soon!' }, 503);
+  if (!u && !flag(c, 'guest_play')) return c.json({ error: 'Sign in with Hack Club to play.' }, 401);
+  if (u && !u.username) return c.json({ error: 'Pick a username first.', needsUsername: true }, 403);
+  if (!flag(c, quiz.flag)) return c.json({ error: 'This quiz is switched off right now.' }, 403);
+  if (d.id !== 'medium' && !flag(c, 'difficulty_' + d.id)) return c.json({ error: `${d.label} mode is switched off right now.` }, 403);
   const who = u ? 'u' + u.id : 'ip' + ipHash(ipOf(c));
   if (limited('start:' + who, u ? 60 : 30, 3600e3)) return c.json({ error: 'That is a lot of runs. Take a breather and try again in a bit.' }, 429);
   if (u) await q(`UPDATE runs SET status = 'abandoned' WHERE user_id = $1 AND status = 'active'`, [u.id]);
-  const st = newRunState(quiz);
+  const st = newRunState(quiz, d.id);
   st.shownAt = Date.now();
   const key = rid();
-  const run = await one(`INSERT INTO runs (user_id, quiz_id, run_key, state, ip_hash) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [u?.id || null, quiz.id, key, st, ipHash(ipOf(c))]);
-  return c.json({ runId: run.id, key, guest: !u, ...publicStart(st), question: publicQuestion(st), index: 0 });
+  const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [u?.id || null, quiz.id, d.id, key, st, ipHash(ipOf(c))]);
+  return c.json({ runId: run.id, key, guest: !u, difficulty: d.id, maxTries: st.maxTries, ...publicStart(st), question: publicQuestion(st), index: 0 });
 });
 
 function judge(st) {
@@ -210,7 +260,7 @@ const PAR = { find: 4000, name: 3000, type: 6000, colour: 9000 };
 function pointsFor(st, durationMs) {
   const base = st.firstTry * 10, par = PAR[st.mode] * st.qs.length;
   const speed = Math.max(0, Math.min(1, (2 * par - durationMs) / (1.5 * par)));
-  return base + Math.round(base * speed);
+  return Math.round((base + base * speed) * diffOf(st.diff).mult);
 }
 
 app.post('/api/runs/:id/answer', async c => {
@@ -230,7 +280,8 @@ app.post('/api/runs/:id/answer', async c => {
     if (st.lastAt && now - st.lastAt < 80) st.spam = (st.spam || 0) + 1;
     st.lastAt = now;
 
-    if (body.skip && (st.mode === 'type' || st.mode === 'colour')) st.tries = 2;
+    const maxTries = st.maxTries || 3;
+    if (body.skip && (st.mode === 'type' || st.mode === 'colour')) st.tries = maxTries - 1;
     const ok = !body.skip && isCorrect(st, body.answer);
     let resp = { correct: ok };
     const advance = () => {
@@ -244,7 +295,7 @@ app.post('/api/runs/:id/answer', async c => {
     } else {
       st.tries++;
       resp.tries = st.tries;
-      if (st.tries >= 3) {
+      if (st.tries >= maxTries) {
         if (st.mode === 'type' || st.mode === 'colour') { resp.reveal = { name: flagName(st), ...revealFor(st) }; st.misses++; advance(); resp.skipped = true; }
         else resp.reveal = revealFor(st);
       }
@@ -255,7 +306,7 @@ app.post('/api/runs/:id/answer', async c => {
 
     if (st.i >= st.qs.length) {
       const duration = now - new Date(run.started_at).getTime();
-      const reasons = judge(st);
+      const reasons = flag(c, 'anti_cheat') ? judge(st) : [];
       const score = Math.round(100 * st.firstTry / st.qs.length);
       const points = run.user_id ? pointsFor(st, duration) : 0;
       await client.query(`UPDATE runs SET state = $2, status = 'finished', finished_at = now(), duration_ms = $3, score = $4, points = $5,
@@ -263,16 +314,16 @@ app.post('/api/runs/:id/answer', async c => {
       await client.query('COMMIT');
       let pb = null, rank = null;
       if (run.user_id && !reasons.length) {
-        pb = await one(`SELECT score, duration_ms FROM runs WHERE user_id = $1 AND quiz_id = $2 AND status = 'finished' AND NOT flagged AND id <> $3
-          ORDER BY score DESC, duration_ms ASC LIMIT 1`, [run.user_id, run.quiz_id, run.id]);
+        pb = await one(`SELECT score, duration_ms FROM runs WHERE user_id = $1 AND quiz_id = $2 AND difficulty = $4 AND status = 'finished' AND NOT flagged AND id <> $3
+          ORDER BY score DESC, duration_ms ASC LIMIT 1`, [run.user_id, run.quiz_id, run.id, run.difficulty]);
         // Rank by this player's best ever (this run or an earlier one) against everyone else's best.
         const keepOld = pb && (pb.score > score || (pb.score === score && pb.duration_ms < duration));
         const [bs, bd] = keepOld ? [pb.score, pb.duration_ms] : [score, duration];
-        rank = (await one(`SELECT COUNT(*)::int + 1 AS r FROM (${BEST_PER_USER} AND r.user_id <> $4 ORDER BY r.user_id, r.score DESC, r.duration_ms ASC) b
-          WHERE b.score > $2 OR (b.score = $2 AND b.duration_ms < $3)`, [run.quiz_id, bs, bd, run.user_id])).r;
+        rank = (await one(`SELECT COUNT(*)::int + 1 AS r FROM (${BEST_PER_USER} AND r.user_id <> $5 ORDER BY r.user_id, r.score DESC, r.duration_ms ASC) b
+          WHERE b.score > $3 OR (b.score = $3 AND b.duration_ms < $4)`, [run.quiz_id, run.difficulty, bs, bd, run.user_id])).r;
       }
       resp.done = true;
-      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, flagged: reasons.length > 0, guest: !run.user_id,
+      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty,
         previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank };
       return c.json(resp);
     }
@@ -318,11 +369,11 @@ app.get('/api/admin/users', async c => {
   const r = needAdmin(c); if (r) return r;
   const s = '%' + (c.req.query('q') || '') + '%';
   const rows = (await q(`
-    SELECT u.id, u.display_name, u.email, u.slack_id, u.is_admin, u.banned_at, u.ban_reason, u.created_at, u.last_seen,
+    SELECT u.id, ${NAME} AS display_name, u.username, u.email, u.is_admin, u.banned_at, u.ban_reason, u.created_at, u.last_seen,
       COUNT(r.id) FILTER (WHERE r.status = 'finished')::int AS runs,
       COUNT(r.id) FILTER (WHERE r.flagged)::int AS flagged_runs
     FROM users u LEFT JOIN runs r ON r.user_id = u.id
-    WHERE u.display_name ILIKE $1 OR u.email ILIKE $1 OR COALESCE(u.slack_id, '') ILIKE $1
+    WHERE COALESCE(u.username, '') ILIKE $1 OR u.email ILIKE $1 OR u.first_name ILIKE $1
     GROUP BY u.id ORDER BY u.last_seen DESC NULLS LAST LIMIT 100`, [s])).rows;
   return c.json(rows);
 });
@@ -339,6 +390,7 @@ app.post('/api/admin/users/:id/:action', async c => {
   } else if (action === 'unban') await q('UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = $1', [id]);
   else if (action === 'make-admin') await q('UPDATE users SET is_admin = true WHERE id = $1', [id]);
   else if (action === 'remove-admin') await q('UPDATE users SET is_admin = false WHERE id = $1', [id]);
+  else if (action === 'reset-username') await q('UPDATE users SET username = NULL, username_changed_at = NULL WHERE id = $1', [id]);
   else if (action === 'wipe-scores') await q(`UPDATE runs SET status = 'removed' WHERE user_id = $1 AND status = 'finished'`, [id]);
   else return c.json({ error: 'Unknown action' }, 400);
   await audit(me(c).id, action, id, reason);
@@ -349,7 +401,7 @@ app.get('/api/admin/flagged', async c => {
   const r = needAdmin(c); if (r) return r;
   const rows = (await q(`
     SELECT r.id, r.quiz_id, r.score, r.duration_ms, r.points, r.flag_reason, r.finished_at, r.state->'times' AS times,
-      u.id AS user_id, u.display_name, u.email, u.banned_at
+      r.difficulty, u.id AS user_id, ${NAME} AS display_name, u.email, u.banned_at
     FROM runs r LEFT JOIN users u ON u.id = r.user_id
     WHERE r.flagged AND NOT r.reviewed AND r.status = 'finished' ORDER BY r.finished_at DESC LIMIT 100`)).rows;
   return c.json(rows);
@@ -367,9 +419,24 @@ app.post('/api/admin/runs/:id/:action', async c => {
   return c.json({ ok: true });
 });
 
+app.get('/api/admin/flags', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const states = await loadFlags(q);
+  return c.json(FLAG_DEFS.map(f => ({ ...f, state: states[f.key] })));
+});
+app.post('/api/admin/flags/:key', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const key = c.req.param('key'), { state } = await c.req.json().catch(() => ({}));
+  if (!FLAG_DEFS.some(f => f.key === key) || !isState(state)) return c.json({ error: 'Unknown flag or state' }, 400);
+  await q(`INSERT INTO flags (key, state, updated_by) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET state = $2, updated_by = $3, updated_at = now()`, [key, state, me(c).id]);
+  clearFlagCache();
+  await audit(me(c).id, 'flag', null, `${key} → ${state}`);
+  return c.json({ ok: true });
+});
+
 app.get('/api/admin/log', async c => {
   const r = needAdmin(c); if (r) return r;
-  const rows = (await q(`SELECT l.action, l.detail, l.created_at, a.display_name AS admin, t.display_name AS target
+  const rows = (await q(`SELECT l.action, l.detail, l.created_at, COALESCE(a.username, a.first_name) AS admin, COALESCE(t.username, 'player' || t.id) AS target
     FROM admin_log l LEFT JOIN users a ON a.id = l.admin_id LEFT JOIN users t ON t.id = l.target_user_id
     ORDER BY l.created_at DESC LIMIT 50`)).rows;
   return c.json(rows);

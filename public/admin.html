@@ -49,6 +49,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .search{font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:min(360px,100%);margin-bottom:12px}
 .empty{padding:22px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px}
 .times{font-size:12px;color:var(--mute);max-width:260px}
+.fgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.fgroup{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 16px}
+.fgroup h3{margin:10px 0 4px;font-size:13px;color:var(--mute);font-weight:500}
+.frow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.frow:first-of-type{border-top:0}
+.frow b{display:block;font-weight:500}.frow small{color:var(--mute);font-size:13px}
+.tri{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;flex:none}
+.tri button{border:0;background:none;min-height:34px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:500;color:var(--mute)}
+.tri button[aria-pressed=true][data-s=on]{background:var(--ok);color:#fff}
+.tri button[aria-pressed=true][data-s=off]{background:var(--bad);color:#fff}
+.tri button[aria-pressed=true][data-s=admins]{background:#7a5af5;color:#fff}
 .ov{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:16px;background:#0008}.ov.on{display:grid}
 .sheet{width:min(440px,100%);background:var(--card);border-radius:16px;padding:22px}
 .sheet input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:10px 0 14px}
@@ -72,12 +83,16 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div><h2>Admin log</h2><div id="log" class="scroll"></div></div>
     </div>
 
+    <h2>Feature flags</h2>
+    <p class="muted">Switch features on, off, or on for admins only (handy for testing). Changes apply within a few seconds.</p>
+    <div id="flags"></div>
+
     <h2 id="flaggedH">Flagged runs</h2>
     <p class="muted">Runs the anti-cheat check thought were too fast or too regular. They stay off the leaderboard until you approve them.</p>
     <div id="flagged" class="scroll"></div>
 
     <h2>Players</h2>
-    <input class="search" id="search" placeholder="Search name, email or Slack ID" aria-label="Search players">
+    <input class="search" id="search" placeholder="Search username, name or email" aria-label="Search players">
     <div id="users" class="scroll"></div>
   </div>
 </main>
@@ -120,7 +135,7 @@ async function flagged() {
   const rows = await api('/api/admin/flagged');
   $('flagged').innerHTML = rows.length ? `<table><thead><tr><th>Player</th><th>Quiz</th><th class="n">Score</th><th class="n">Time</th><th>Why</th><th>Answer times (ms)</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
     <td>${r.user_id ? esc(r.display_name) + (r.banned_at ? ' <span class="tag bad">banned</span>' : '') : '<span class="muted">guest</span>'}<br><span class="muted">${ago(r.finished_at)}</span></td>
-    <td>${esc(QUIZ[r.quiz_id] || r.quiz_id)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td>
+    <td>${esc(QUIZ[r.quiz_id] || r.quiz_id)}<br><span class="muted">${esc(r.difficulty)}</span></td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td>
     <td>${esc(r.flag_reason)}</td><td class="times">${esc((r.times || []).join(', '))}</td>
     <td><div class="acts"><button class="btn ok" data-run="${r.id}" data-a="approve">Approve</button><button class="btn" data-run="${r.id}" data-a="remove">Remove</button>${r.user_id && !r.banned_at ? `<button class="btn bad" data-ban="${r.user_id}" data-name="${esc(r.display_name)}" data-run2="${r.id}">Remove and ban</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing to review. 🎉</div>';
 }
@@ -128,11 +143,12 @@ async function flagged() {
 let searchT;
 async function users() {
   const rows = await api('/api/admin/users?q=' + encodeURIComponent($('search').value));
-  $('users').innerHTML = rows.length ? `<table><thead><tr><th>Player</th><th>Email / Slack</th><th class="n">Runs</th><th class="n">Flagged</th><th>Last seen</th><th></th></tr></thead><tbody>${rows.map(u => `<tr>
-    <td>${esc(u.display_name)} ${u.is_admin ? '<span class="tag">admin</span>' : ''} ${u.banned_at ? `<span class="tag bad">banned</span><br><span class="muted">${esc(u.ban_reason || 'No reason given')}</span>` : ''}</td>
-    <td>${esc(u.email)}<br><span class="muted">${esc(u.slack_id || '')}</span></td>
+  $('users').innerHTML = rows.length ? `<table><thead><tr><th>Username</th><th>Email</th><th class="n">Runs</th><th class="n">Flagged</th><th>Last seen</th><th></th></tr></thead><tbody>${rows.map(u => `<tr>
+    <td>${u.username ? esc(u.username) : '<span class="muted">no username yet</span>'} ${u.is_admin ? '<span class="tag">admin</span>' : ''} ${u.banned_at ? `<span class="tag bad">banned</span><br><span class="muted">${esc(u.ban_reason || 'No reason given')}</span>` : ''}</td>
+    <td>${esc(u.email)}</td>
     <td class="n">${u.runs}</td><td class="n">${u.flagged_runs}</td><td>${ago(u.last_seen)}</td>
     <td><div class="acts">${u.banned_at ? `<button class="btn ok" data-u="${u.id}" data-a="unban">Unban</button>` : `<button class="btn bad" data-ban="${u.id}" data-name="${esc(u.display_name)}">Ban</button>`}
+      ${u.username ? `<button class="btn" data-u="${u.id}" data-a="reset-username" data-confirm="Make ${esc(u.username)} pick a new username?">Reset username</button>` : ''}
       <button class="btn" data-u="${u.id}" data-a="wipe-scores" data-confirm="Remove all of ${esc(u.display_name)}'s scores?">Wipe scores</button>
       <button class="btn" data-u="${u.id}" data-a="${u.is_admin ? 'remove-admin' : 'make-admin'}">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No players found.</div>';
 }
@@ -142,12 +158,23 @@ async function log() {
   $('log').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Did</th></tr></thead><tbody>${rows.map(l => `<tr><td>${ago(l.created_at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}${l.target ? ' · ' + esc(l.target) : ''}${l.detail && !/^[0-9a-f-]{36}$/.test(l.detail) ? '<br><span class="muted">' + esc(l.detail) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No admin actions yet.</div>';
 }
 
-const refresh = () => Promise.all([stats(), flagged(), users(), log()]);
+async function flags() {
+  const rows = await api('/api/admin/flags');
+  const groups = [...new Set(rows.map(f => f.group))];
+  $('flags').innerHTML = `<div class="fgroups">${groups.map(g => `<div class="fgroup"><h3>${esc(g)}</h3>${rows.filter(f => f.group === g).map(f => `<div class="frow"><div><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</div>
+    <div class="tri" role="group" aria-label="${esc(f.label)}">${['on', 'admins', 'off'].map(st => `<button data-flag="${esc(f.key)}" data-s="${st}" aria-pressed="${f.state === st}">${st === 'admins' ? 'Admins' : st === 'on' ? 'On' : 'Off'}</button>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>`;
+}
+const refresh = () => Promise.all([stats(), flags(), flagged(), users(), log()]);
 
 // confirm-in-place: the first click arms the button, the second does it
 let banTarget = null;
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.closest('#banForm')) return;
+  if (b.dataset.flag) {
+    if (b.getAttribute('aria-pressed') === 'true') return;
+    try { await api(`/api/admin/flags/${b.dataset.flag}`, { state: b.dataset.s }); flags(); log(); } catch (err) { b.textContent = err.message; }
+    return;
+  }
   if (b.dataset.ban) { banTarget = b.dataset; $('banTitle').textContent = `Ban ${b.dataset.name}`; $('banReason').value = ''; $('ov').classList.add('on'); $('banReason').focus(); return; }
   if (b.dataset.confirm && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; }, 4000); return; }
   try {
@@ -170,7 +197,7 @@ $('search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(users,
 
 (async () => {
   try {
-    QUIZ = Object.fromEntries((await api('/api/quizzes')).map(q => [q.id, q.title]));
+    QUIZ = Object.fromEntries((await api('/api/quizzes')).quizzes.map(q => [q.id, q.title]));
     await refresh();
     $('dash').hidden = false;
   } catch (e) {

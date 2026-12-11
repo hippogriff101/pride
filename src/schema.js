@@ -63,4 +63,18 @@ CREATE TABLE IF NOT EXISTS admin_log (
   detail text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Usernames (picked on first sign-in), difficulty per run, feature flags.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS username text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS username_changed_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS difficulty text NOT NULL DEFAULT 'medium';
+CREATE INDEX IF NOT EXISTS runs_board_diff ON runs (quiz_id, difficulty, status, flagged);
+
+CREATE TABLE IF NOT EXISTS flags (
+  key text PRIMARY KEY,
+  state text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by int REFERENCES users(id) ON DELETE SET NULL
+);
 `;
