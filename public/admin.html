@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pride quiz admin</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--bad:#d7263d;--ok:#1f9d55}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.edge{display:flex;height:10px}.edge i{flex:1}
+header .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:18px;padding-bottom:10px}
+h1{margin:0;font-size:clamp(26px,3.4vw,34px);line-height:1.05}
+h2{margin:32px 0 12px;font-size:20px}
+.muted{color:var(--mute)}
+.btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:500;font-size:14px}
+.btn.bad{border-color:var(--bad);color:var(--bad)}.btn.ok{border-color:var(--ok);color:var(--ok)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi span{display:block;font-size:13px;color:var(--mute)}
+.kpi b{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.kpi.alert b{color:var(--bad)}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:160px}
+.bars div{flex:1;display:flex;flex-direction:column-reverse;height:100%}
+.bars i{display:block;background:var(--acc);border-radius:3px 3px 0 0;min-height:1px}
+.bars i.g{background:color-mix(in srgb,var(--acc) 40%,transparent);border-radius:0}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:6px}
+.legend{font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--acc);margin-right:4px}
+.legend i.g{background:color-mix(in srgb,var(--acc) 40%,transparent)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:14px}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
+.tag.bad{border-color:var(--bad);color:var(--bad)}
+.search{font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:min(360px,100%);margin-bottom:12px}
+.empty{padding:22px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px}
+.times{font-size:12px;color:var(--mute);max-width:260px}
+.ov{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:16px;background:#0008}.ov.on{display:grid}
+.sheet{width:min(440px,100%);background:var(--card);border-radius:16px;padding:22px}
+.sheet input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:10px 0 14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="edge" aria-hidden="true"><i style="background:#E40303"></i><i style="background:#FF8C00"></i><i style="background:#FFED00"></i><i style="background:#008026"></i><i style="background:#004CFF"></i><i style="background:#732982"></i></div>
+<header><div class="wrap"><h1>Pride quiz admin</h1><a href="/">Back to the quiz</a></div></header>
+<main class="wrap" style="padding-bottom:56px">
+  <div id="gate"></div>
+  <div id="dash" hidden>
+    <div class="kpis" id="kpis"></div>
+
+    <h2>Runs per day, last 30 days</h2>
+    <div class="chart"><div class="bars" id="bars"></div><div class="axis" id="axis"></div>
+      <div class="legend"><i></i>Signed-in runs &nbsp; <i class="g"></i>Guest runs &nbsp; · &nbsp;<span id="visitsLine"></span></div></div>
+
+    <div class="two">
+      <div><h2>Popular quizzes, last 7 days</h2><div id="quizzes"></div></div>
+      <div><h2>Admin log</h2><div id="log" class="scroll"></div></div>
+    </div>
+
+    <h2 id="flaggedH">Flagged runs</h2>
+    <p class="muted">Runs the anti-cheat check thought were too fast or too regular. They stay off the leaderboard until you approve them.</p>
+    <div id="flagged" class="scroll"></div>
+
+    <h2>Players</h2>
+    <input class="search" id="search" placeholder="Search name, email or Slack ID" aria-label="Search players">
+    <div id="users" class="scroll"></div>
+  </div>
+</main>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><form class="sheet" id="banForm">
+  <b id="banTitle">Ban player</b>
+  <p class="muted" style="margin:6px 0 0">They'll be signed out, hidden from leaderboards and blocked from starting runs.</p>
+  <input id="banReason" placeholder="Reason (shown to them)" maxlength="300" aria-label="Reason">
+  <div class="acts"><button class="btn bad">Ban</button><button type="button" class="btn" id="banCancel">Cancel</button></div>
+</form></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const fmt = ms => { if (ms == null) return '—'; const s = ms / 1000, m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+const ago = d => { if (!d) return 'never'; const s = (Date.now() - new Date(d)) / 1000; return s < 3600 ? Math.max(1, Math.round(s / 60)) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+const api = async (path, body) => {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; throw e; }
+  return j;
+};
+let QUIZ = {};
+
+async function stats() {
+  const s = await api('/api/admin/stats'), t = s.totals;
+  const k = [['Players', t.users], ['New this week', t.new_users_7d], ['Active today', t.active_1d], ['Active this week', t.active_7d], ['Runs finished', t.runs], ['Runs today', t.runs_1d], ['Guest runs', t.guest_runs], ['Flagged, to review', t.flagged_pending, t.flagged_pending > 0], ['Banned', t.banned]];
+  $('kpis').innerHTML = k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('');
+  const max = Math.max(1, ...s.perDay.map(d => d.runs));
+  $('bars').innerHTML = s.perDay.map(d => `<div title="${d.day}: ${d.runs} runs (${d.guest} guest)"><i style="height:${(d.runs - d.guest) / max * 100}%"></i><i class="g" style="height:${d.guest / max * 100}%"></i></div>`).join('');
+  $('axis').innerHTML = `<span>${s.perDay[0]?.day.slice(5) || ''}</span><span>Peak ${max}</span><span>Today</span>`;
+  const v = s.visits.reduce((a, d) => ({ views: a.views + d.views, uniques: a.uniques + d.uniques }), { views: 0, uniques: 0 });
+  $('visitsLine').textContent = `${v.uniques.toLocaleString()} visitors and ${v.views.toLocaleString()} home page views in 30 days`;
+  $('quizzes').innerHTML = s.perQuiz.length ? `<table><thead><tr><th>Quiz</th><th class="n">Runs</th><th class="n">Avg score</th></tr></thead><tbody>${s.perQuiz.map(q => `<tr><td>${esc(QUIZ[q.quiz_id] || q.quiz_id)}</td><td class="n">${q.runs}</td><td class="n">${q.avg_score}%</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No runs this week.</div>';
+  $('flaggedH').textContent = `Flagged runs (${t.flagged_pending})`;
+}
+
+async function flagged() {
+  const rows = await api('/api/admin/flagged');
+  $('flagged').innerHTML = rows.length ? `<table><thead><tr><th>Player</th><th>Quiz</th><th class="n">Score</th><th class="n">Time</th><th>Why</th><th>Answer times (ms)</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
+    <td>${r.user_id ? esc(r.display_name) + (r.banned_at ? ' <span class="tag bad">banned</span>' : '') : '<span class="muted">guest</span>'}<br><span class="muted">${ago(r.finished_at)}</span></td>
+    <td>${esc(QUIZ[r.quiz_id] || r.quiz_id)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td>
+    <td>${esc(r.flag_reason)}</td><td class="times">${esc((r.times || []).join(', '))}</td>
+    <td><div class="acts"><button class="btn ok" data-run="${r.id}" data-a="approve">Approve</button><button class="btn" data-run="${r.id}" data-a="remove">Remove</button>${r.user_id && !r.banned_at ? `<button class="btn bad" data-ban="${r.user_id}" data-name="${esc(r.display_name)}" data-run2="${r.id}">Remove and ban</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing to review. 🎉</div>';
+}
+
+let searchT;
+async function users() {
+  const rows = await api('/api/admin/users?q=' + encodeURIComponent($('search').value));
+  $('users').innerHTML = rows.length ? `<table><thead><tr><th>Player</th><th>Email / Slack</th><th class="n">Runs</th><th class="n">Flagged</th><th>Last seen</th><th></th></tr></thead><tbody>${rows.map(u => `<tr>
+    <td>${esc(u.display_name)} ${u.is_admin ? '<span class="tag">admin</span>' : ''} ${u.banned_at ? `<span class="tag bad">banned</span><br><span class="muted">${esc(u.ban_reason || 'No reason given')}</span>` : ''}</td>
+    <td>${esc(u.email)}<br><span class="muted">${esc(u.slack_id || '')}</span></td>
+    <td class="n">${u.runs}</td><td class="n">${u.flagged_runs}</td><td>${ago(u.last_seen)}</td>
+    <td><div class="acts">${u.banned_at ? `<button class="btn ok" data-u="${u.id}" data-a="unban">Unban</button>` : `<button class="btn bad" data-ban="${u.id}" data-name="${esc(u.display_name)}">Ban</button>`}
+      <button class="btn" data-u="${u.id}" data-a="wipe-scores" data-confirm="Remove all of ${esc(u.display_name)}'s scores?">Wipe scores</button>
+      <button class="btn" data-u="${u.id}" data-a="${u.is_admin ? 'remove-admin' : 'make-admin'}">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No players found.</div>';
+}
+
+async function log() {
+  const rows = await api('/api/admin/log');
+  $('log').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Did</th></tr></thead><tbody>${rows.map(l => `<tr><td>${ago(l.created_at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}${l.target ? ' · ' + esc(l.target) : ''}${l.detail && !/^[0-9a-f-]{36}$/.test(l.detail) ? '<br><span class="muted">' + esc(l.detail) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No admin actions yet.</div>';
+}
+
+const refresh = () => Promise.all([stats(), flagged(), users(), log()]);
+
+// confirm-in-place: the first click arms the button, the second does it
+let banTarget = null;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || b.closest('#banForm')) return;
+  if (b.dataset.ban) { banTarget = b.dataset; $('banTitle').textContent = `Ban ${b.dataset.name}`; $('banReason').value = ''; $('ov').classList.add('on'); $('banReason').focus(); return; }
+  if (b.dataset.confirm && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; }, 4000); return; }
+  try {
+    if (b.dataset.run) await api(`/api/admin/runs/${b.dataset.run}/${b.dataset.a}`, {});
+    else if (b.dataset.u) await api(`/api/admin/users/${b.dataset.u}/${b.dataset.a}`, {});
+    else return;
+    refresh();
+  } catch (err) { b.textContent = err.message; }
+});
+$('banCancel').onclick = () => $('ov').classList.remove('on');
+$('banForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    if (banTarget.run2) await api(`/api/admin/runs/${banTarget.run2}/remove`, {});
+    await api(`/api/admin/users/${banTarget.ban}/ban`, { reason: $('banReason').value.trim() });
+    $('ov').classList.remove('on'); refresh();
+  } catch (err) { $('banTitle').textContent = err.message; }
+};
+$('search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(users, 250); };
+
+(async () => {
+  try {
+    QUIZ = Object.fromEntries((await api('/api/quizzes')).map(q => [q.id, q.title]));
+    await refresh();
+    $('dash').hidden = false;
+  } catch (e) {
+    $('gate').innerHTML = e.status === 403 ? '<p>This page is for quiz admins only.</p>' : e.status === 401 ? '<p><a href="/auth/login">Sign in with Hack Club</a> to see the admin dashboard.</p>' : `<p>${esc(e.message)}</p>`;
+  }
+})();
+}
+</script>
+</body>
+</html>

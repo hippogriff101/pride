@@ -1,0 +1,16 @@
+{
+  "name": "pride-quiz",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.19",
+    "hono": "^4.13.24",
+    "pg": "^8.23.1"
+  }
+}

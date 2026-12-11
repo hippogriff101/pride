@@ -1,0 +1,66 @@
+// Runs on every boot. Only ever add to this; never drop or rename.
+export const SCHEMA = `
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE IF NOT EXISTS users (
+  id serial PRIMARY KEY,
+  hca_id text UNIQUE NOT NULL,
+  slack_id text,
+  email text,
+  first_name text,
+  display_name text NOT NULL,
+  is_admin boolean NOT NULL DEFAULT false,
+  banned_at timestamptz,
+  ban_reason text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id text PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id int REFERENCES users(id) ON DELETE CASCADE,
+  quiz_id text NOT NULL,
+  run_key text NOT NULL,
+  state jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'active',
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  duration_ms int,
+  score int,
+  points int DEFAULT 0,
+  flagged boolean NOT NULL DEFAULT false,
+  flag_reason text,
+  reviewed boolean NOT NULL DEFAULT false,
+  ip_hash text
+);
+CREATE INDEX IF NOT EXISTS runs_board ON runs (quiz_id, status, flagged);
+CREATE INDEX IF NOT EXISTS runs_user ON runs (user_id, status);
+
+CREATE TABLE IF NOT EXISTS events (
+  id bigserial PRIMARY KEY,
+  user_id int REFERENCES users(id) ON DELETE SET NULL,
+  kind text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS visits (
+  day date PRIMARY KEY,
+  views int NOT NULL DEFAULT 0,
+  uniques int NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS admin_log (
+  id bigserial PRIMARY KEY,
+  admin_id int REFERENCES users(id) ON DELETE SET NULL,
+  action text NOT NULL,
+  target_user_id int REFERENCES users(id) ON DELETE SET NULL,
+  detail text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`;
