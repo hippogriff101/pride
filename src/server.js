@@ -140,15 +140,16 @@ app.get('/api/me', async c => {
 // ---------- usernames ----------
 const USERNAME_COOLDOWN_MS = 7 * 86400e3;
 const RESERVED = new Set(['admin', 'admins', 'administrator', 'mod', 'moderator', 'staff', 'hackclub', 'hack_club', 'hq', 'official', 'support', 'system', 'root', 'null', 'undefined', 'guest', 'anonymous', 'pride', 'orpheus', 'freddie']);
-function checkUsername(raw) {
+function checkUsername(raw, isAdmin = false) {
   const name = String(raw || '').trim();
   if (name.length < 3 || name.length > 20) return [null, 'Usernames are 3 to 20 characters.'];
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) return [null, 'Use letters, numbers, _ and - only, starting with a letter or number.'];
-  if (RESERVED.has(name.toLowerCase()) || /^player\d+$/i.test(name)) return [null, 'That username is reserved. Pick another.'];
+  // Admins may take reserved names (so staff can be "admin"); players can't, so nobody can pose as staff.
+  if (!isAdmin && (RESERVED.has(name.toLowerCase()) || /^player\d+$/i.test(name))) return [null, 'That username is reserved. Pick another.'];
   return [name, null];
 }
 app.get('/api/username-available', async c => {
-  const [name, err] = checkUsername(c.req.query('u'));
+  const [name, err] = checkUsername(c.req.query('u'), !!me(c)?.is_admin);
   if (err) return c.json({ ok: false, reason: err });
   const taken = await one('SELECT id FROM users WHERE lower(username) = lower($1)', [name]);
   return c.json({ ok: !taken || taken.id === me(c)?.id, reason: taken && taken.id !== me(c)?.id ? 'That one is taken.' : null });
@@ -157,7 +158,7 @@ app.post('/api/me/username', async c => {
   const r = needUser(c); if (r) return r;
   const u = me(c);
   const { username } = await c.req.json().catch(() => ({}));
-  const [name, err] = checkUsername(username);
+  const [name, err] = checkUsername(username, u.is_admin);
   if (err) return c.json({ error: err }, 400);
   if (u.username) {
     if (!flag(c, 'username_changes')) return c.json({ error: 'Username changes are switched off right now.' }, 403);
