@@ -108,6 +108,8 @@ feature/*, fix/*, chore/*  ──PR──▶  staging  ──PR (human review)�
 
 Staging has its own database, so test accounts and scores there never touch production. Sign-in on staging needs the staging callback URLs (`https://staging.pride.yershon.dev/auth/callback` and `/auth/boykisser/callback`) added to the Hack Club Auth and boykisser.gg apps, plus `HCA_CLIENT_SECRET`/`BK_CLIENT_SECRET` set on the staging deployment.
 
+Contributing from a fork? Open your pull request into `staging`. See `CONTRIBUTING.md`.
+
 AI coding agents working on the repo follow `AGENTS.md` (`CLAUDE.md` points Claude Code at it).
 
 ## Credits
