@@ -164,6 +164,7 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | Name | What |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
+| `DB_WAIT_SECONDS` | Optional. How long the server keeps retrying an unreachable database at boot before it exits (default `120`) |
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
