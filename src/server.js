@@ -22,6 +22,9 @@ const REPO = 'https://github.com/hippogriff101/pride';
 const DAILY_SECRET = env.DAILY_SECRET || env.IP_SALT || 'pride-daily';
 
 const db = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
+// If the database restarts, idle connections are dropped and the pool emits 'error'.
+// Unhandled, that crashes the server; the pool replaces the connection on the next query anyway.
+db.on('error', e => console.error('database connection lost:', e.code || e.message));
 const q = (text, params) => db.query(text, params);
 const one = async (text, params) => (await q(text, params)).rows[0];
 
@@ -757,6 +760,21 @@ app.use('/*', serveStatic({ root: './public' }));
 // Abandon stale runs now and then so they never sit open.
 setInterval(() => q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active' AND started_at < now() - interval '1 hour'`).catch(() => {}), 600e3).unref();
 
+// The database can be briefly unreachable while it restarts. Wait for it instead of crashing,
+// backing off up to 10s between tries, and give up after DB_WAIT_SECONDS (default 120) so a
+// wrong DATABASE_URL still fails loudly.
+{
+  const limit = Date.now() + 1000 * +(env.DB_WAIT_SECONDS || 120);
+  for (let attempt = 1; ; attempt++) {
+    try { await q('SELECT 1'); break; }
+    catch (e) {
+      const wait = Math.min(500 * 2 ** attempt, 10000);
+      if (Date.now() + wait > limit) { console.error('database still unreachable, giving up:', e.message); process.exit(1); }
+      console.error(`database not ready (${e.code || e.message}), retry ${attempt} in ${wait / 1000}s`);
+      await new Promise(r => setTimeout(r, wait));
+    }
+  }
+}
 await q(SCHEMA);
 // Re-score finished runs whenever the points formula changes.
 {

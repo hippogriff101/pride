@@ -119,6 +119,27 @@ check('leaderboards respond', async () => {
   assert.equal((await api('/api/leaderboard/type-all?difficulty=medium')).status, 200);
 });
 
+// With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
+{
+  const proc = spawn(process.execPath, ['src/server.js'], {
+    env: { ...process.env, PORT: String(PORT), DATABASE_URL: 'postgres://pride:x@127.0.0.1:1/pride', DB_WAIT_SECONDS: '2' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  proc.stdout.on('data', d => { log += d; });
+  proc.stderr.on('data', d => { log += d; });
+  const code = await new Promise(r => {
+    const timer = setTimeout(() => { proc.kill(); r('timeout'); }, 15000);
+    proc.on('exit', c => { clearTimeout(timer); r(c); });
+  });
+  try {
+    assert.match(log, /database not ready .*retry 1/, 'should retry while the database is down');
+    assert.match(log, /giving up/, 'should give up after DB_WAIT_SECONDS');
+    assert.equal(code, 1);
+    console.log('database down: retried, then gave up');
+  } catch (e) { console.error('database-down check failed:', e.message, '\n' + log); process.exit(1); }
+}
+
 let failed = 0;
 for (const round of [1, 2]) {
   const s = boot();
