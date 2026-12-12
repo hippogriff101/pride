@@ -136,6 +136,23 @@ DATABASE_URL=postgres://... BASE_URL=http://localhost:3000 node src/server.js
 
 The schema is created on boot (`src/schema.js`).
 
+To run the API tests, point them at a throwaway Postgres database (they create tables and runs in it):
+
+```sh
+DATABASE_URL=postgres://.../pride_test npm test
+```
+
+They boot the server twice, to check the schema is safe to re-run, then check the pages, a full guest run and the anti-cheat guards.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request into `staging` or `main`:
+
+- **Syntax**: `node --check` on every source file.
+- **API tests**: `npm test` against a fresh Postgres.
+- **Docker build**: the same image Orchard builds.
+- **Repo rules**: only `staging` can go into `main`, schema changes are add-only, and warnings if `src/points.js` changed without a `POINTS_VERSION` bump or a release doesn't bump `package.json`.
+
 ## Adding flags
 
 Flags live in `RAW` in `src/quiz.js` as `[name, set, stripes, extra, aliases]`. Stripes are hex colours from top to bottom, and `'D60270*2'` makes a stripe twice as tall. `set` is `s`, `g` or `c`. `extra` draws the Progress chevron, the Demisexual triangle or the Intersex ring. `aliases` are the extra answers accepted in typing mode.

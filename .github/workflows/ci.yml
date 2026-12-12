@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [staging, main]
+  push:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: for f in src/*.js test/*.mjs; do node --check "$f" || exit 1; done
+
+  api:
+    name: API tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pride_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/pride_test
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pride-ci .
+
+  rules:
+    name: Repo rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pull request goes to the right branch
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" = "main" ] && [ "$HEAD" != "staging" ]; then
+            echo "::error::Only staging can be merged into main. Point this pull request at staging."
+            exit 1
+          fi
+          if [ "$BASE" = "staging" ] && ! echo "$HEAD" | grep -qE '^(feature|fix|chore)/'; then
+            echo "::warning::Branches into staging should be named feature/…, fix/… or chore/…"
+          fi
+      - name: Schema changes are add-only
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          added=$(git diff "$BASE_SHA"...HEAD -- src/schema.js | grep -E '^\+[^+]' || true)
+          if echo "$added" | grep -iqE '\b(DROP|RENAME)\b'; then
+            echo "::error file=src/schema.js::src/schema.js runs on every boot, so it must never drop or rename anything:"
+            echo "$added" | grep -iE '\b(DROP|RENAME)\b'
+            exit 1
+          fi
+          removed=$(git diff "$BASE_SHA"...HEAD -- src/schema.js | grep -E '^-[^-]' || true)
+          if [ -n "$removed" ]; then
+            echo "::warning file=src/schema.js::Lines were removed from the schema. Check no table or column was dropped:"
+            echo "$removed"
+          fi
+      - name: POINTS_VERSION bumped when points change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA"...HEAD -- src/points.js; then exit 0; fi
+          if git diff "$BASE_SHA"...HEAD -- src/points.js | grep -qE '^\+.*POINTS_VERSION *='; then exit 0; fi
+          echo "::warning file=src/points.js::src/points.js changed but POINTS_VERSION didn't. Bump it if the formula changed."
+      - name: Version bumped for releases
+        if: github.base_ref == 'main'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          old=$(git show "$BASE_SHA":package.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
+          new=$(node -p 'require("./package.json").version')
+          if [ "$old" = "$new" ]; then
+            echo "::warning file=package.json::package.json is still at $old. Bump it if players will notice this release."
+          else
+            echo "Release $old -> $new"
+          fi

@@ -1,0 +1,99 @@
+// API smoke test. Needs DATABASE_URL pointing at a throwaway Postgres.
+// Boots the server twice (the schema runs on every boot, so it must be safe to re-run),
+// then plays a guest run end to end and checks the anti-cheat guards.
+//   DATABASE_URL=postgres://... node test/smoke.mjs
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL to a throwaway Postgres database.'); process.exit(1); }
+const PORT = 3999, BASE = `http://localhost:${PORT}`;
+
+function boot() {
+  const proc = spawn(process.execPath, ['src/server.js'], {
+    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  proc.stdout.on('data', d => { log += d; });
+  proc.stderr.on('data', d => { log += d; });
+  const ready = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('server did not start in 20s\n' + log)), 20000);
+    proc.stdout.on('data', () => { if (log.includes(`on :${PORT}`)) { clearTimeout(timer); resolve(); } });
+    proc.on('exit', code => { clearTimeout(timer); reject(new Error(`server exited with ${code}\n${log}`)); });
+  });
+  return { proc, ready, log: () => log };
+}
+const stop = s => new Promise(r => { s.proc.removeAllListeners('exit'); s.proc.once('exit', r); s.proc.kill(); });
+
+let cookie = '';
+async function api(path, { method = 'GET', body, origin = BASE } = {}) {
+  const headers = { cookie };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (method !== 'GET') headers.origin = origin;
+  const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const set = res.headers.getSetCookie?.() || [];
+  for (const c of set) { const kv = c.split(';')[0]; if (!cookie.includes(kv.split('=')[0] + '=')) cookie += (cookie ? '; ' : '') + kv; }
+  const text = await res.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  return { status: res.status, json };
+}
+
+const checks = [];
+const check = (name, fn) => checks.push([name, fn]);
+
+check('healthz', async () => { const r = await api('/healthz'); assert.equal(r.status, 200); assert.equal(r.json, 'ok'); });
+check('meta has a version', async () => { const r = await api('/api/meta'); assert.equal(r.status, 200); assert.ok(r.json.version); });
+check('quizzes list', async () => {
+  const r = await api('/api/quizzes'); assert.equal(r.status, 200);
+  assert.ok(r.json.quizzes.length >= 5); assert.ok(r.json.quizzes.find(q => q.id === 'type-all'));
+});
+check('pages are served', async () => {
+  for (const p of ['/', '/admin', '/privacy']) assert.equal((await api(p)).status, 200, p);
+});
+check('signed-out /api/me is safe', async () => { const r = await api('/api/me'); assert.ok(r.status < 500, `status ${r.status}`); });
+check('admin API needs an admin', async () => { const r = await api('/api/admin/stats'); assert.ok([401, 403].includes(r.status), `status ${r.status}`); });
+check('POST from another origin is refused', async () => {
+  const r = await api('/api/runs', { method: 'POST', body: { quizId: 'type-all' }, origin: 'https://evil.example' });
+  assert.equal(r.status, 403);
+});
+check('unknown quiz is a 404', async () => { assert.equal((await api('/api/runs', { method: 'POST', body: { quizId: 'nope' } })).status, 404); });
+
+check('guest plays a full run', async () => {
+  const start = await api('/api/runs', { method: 'POST', body: { quizId: 'type-all', difficulty: 'easy' } });
+  assert.equal(start.status, 200, JSON.stringify(start.json));
+  const { runId, key, total } = start.json;
+  assert.ok(runId && key && total > 0);
+  assert.ok(!JSON.stringify(start.json).includes('"f":'), 'start must not leak flag ids');
+  assert.equal((await api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key: 'wrong', skip: true } })).status, 404, 'wrong key');
+  let last;
+  for (let i = 0; i < total; i++) {
+    last = await api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, skip: true } });
+    assert.equal(last.status, 200, JSON.stringify(last.json));
+  }
+  assert.equal(last.json.done, true);
+  assert.equal(last.json.result.score, 0);
+  assert.equal(last.json.result.guest, true);
+  assert.equal(last.json.result.points, 0, 'guests never earn points');
+  const again = await api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, skip: true } });
+  assert.equal(again.status, 409, 'a finished run takes no more answers');
+});
+check('leaderboards respond', async () => {
+  assert.equal((await api('/api/leaderboard/points')).status, 200);
+  assert.equal((await api('/api/leaderboard/type-all?difficulty=medium')).status, 200);
+});
+
+let failed = 0;
+for (const round of [1, 2]) {
+  const s = boot();
+  try { await s.ready; } catch (e) { console.error(`boot ${round} failed:`, e.message); process.exit(1); }
+  console.log(`boot ${round}: server up`);
+  if (round === 2) {
+    for (const [name, fn] of checks) {
+      try { await fn(); console.log(`  ok   ${name}`); }
+      catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e.message}`); }
+    }
+    if (failed) console.log('\nserver log:\n' + s.log());
+  }
+  await stop(s);
+}
+console.log(failed ? `\n${failed} of ${checks.length} checks failed` : `\nall ${checks.length} checks passed`);
+process.exit(failed ? 1 : 0);
