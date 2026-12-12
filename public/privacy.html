@@ -50,10 +50,14 @@ li{margin:4px 0}
     <li>If you disconnect the quiz from your boykisser.gg or Hack Club account on their side, ask us and we'll delete what we hold within 30 days.</li>
   </ul>
 
+  <h2>Open source</h2>
+  <p>The quiz is open source under the MIT license. You don't have to take this page's word for it: the code that decides what's stored is public at <a href="https://github.com/hippogriff101/pride">github.com/hippogriff101/pride</a>. The database tables are in <a href="https://github.com/hippogriff101/pride/blob/main/src/schema.js"><code>src/schema.js</code></a>, and the version and commit at the bottom of this page link to the exact code this site is running.</p>
+  <p>Open source means the code is public, not your data. Your username, runs and sign-in IDs live only in the quiz's database, never in the code repository. If you run your own copy of the quiz, you're responsible for your players' data, and this notice doesn't cover it.</p>
+
   <h2>Contact</h2>
   <p>Questions or deletion requests: <a href="mailto:pride@yershon.dev">pride@yershon.dev</a>.</p>
   <p class="muted" style="margin-top:36px;font-size:14px">Last updated December 2026 · <span id="ver"></span></p>
 </main>
-<script>fetch('/api/meta').then(r => r.json()).then(m => { document.getElementById('ver').textContent = `v${m.version} (${m.short})`; }).catch(() => {});</script>
+<script>fetch('/api/meta').then(r => r.json()).then(m => { const v = document.getElementById('ver'); v.textContent = `v${m.version} (${m.short})`; if (m.repo && m.commit) v.innerHTML = `<a href="${m.repo}/commit/${m.commit}">${v.innerHTML}</a>`; }).catch(() => {});</script>
 </body>
 </html>

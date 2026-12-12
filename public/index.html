@@ -68,6 +68,7 @@ main{padding-bottom:64px}
   <a class="logo" href="#home">Pride flag quiz</a>
   <nav class="main" aria-label="Main">
     <a href="#home" data-v="home">Play</a>
+    <a href="#daily" data-v="daily" id="navDaily" hidden>Daily</a>
     <a href="#boards" data-v="boards" id="navBoards">Leaderboards</a>
     <a href="#me" data-v="me" id="navMe" hidden>My scores</a>
     <a href="/admin" id="navAdmin" hidden>Admin</a>
@@ -94,13 +95,41 @@ main{padding-bottom:64px}
   .qc .foot{margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
   .qc .best{font-weight:500;color:var(--acc)}
   .qc.off{opacity:.5;pointer-events:none}
+  .dcard{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:18px 0 4px;padding:16px 18px;border-radius:16px;border:1px solid var(--line);background:var(--card);text-decoration:none;color:var(--ink);position:relative;overflow:hidden}
+  .dcard::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:linear-gradient(#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
+  .dcard .t{flex:1 1 260px;padding-left:6px}.dcard .t b{display:block;font-size:18px}.dcard .t span{color:var(--mute);font-size:14px}
+  .dcard:hover{box-shadow:0 10px 24px -16px #0007}
+  .egrid{font-size:22px;letter-spacing:2px;line-height:1.2;white-space:nowrap}
   </style>
   <section id="v-home" hidden>
     <div class="hero">
       <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score, and finish fast for a speed bonus. Your best run on each quiz counts towards the points leaderboard.</p></div>
       <div class="diffbox"><div class="seg" id="homeDiff" role="group" aria-label="Difficulty"></div><small id="homeDiffBlurb"></small></div>
     </div>
+    <div id="dailyCard"></div>
     <div id="groups"></div>
+  </section>
+
+  <!-- DAILY -->
+  <style>
+  .dshare{white-space:pre-wrap;font:15px/1.5 ui-monospace,monospace;background:var(--soft);border-radius:12px;padding:12px 14px;margin:12px 0}
+  .dstat{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin:8px 0}
+  .dstat .bigN{font-size:48px;font-weight:700;color:var(--acc);line-height:1}
+  </style>
+  <section id="v-daily" hidden>
+    <div class="detail">
+      <div class="panel">
+        <div class="qstrip" aria-hidden="true"><i style="background:#E40303"></i><i style="background:#FF8C00"></i><i style="background:#FFED00"></i><i style="background:#008026"></i><i style="background:#004CFF"></i><i style="background:#732982"></i></div>
+        <h1 id="dTitle">Daily challenge</h1>
+        <p class="muted" style="margin:0">Ten flags, the same for everyone today. Name each one from four choices. You get one go, and your score is how many you get right first time, with time as the tie-breaker.</p>
+        <div id="dStatus" style="margin-top:16px"></div>
+        <p class="muted" style="margin:14px 0 0;font-size:14px" data-countdown></p>
+      </div>
+      <div>
+        <h2 style="margin-top:0">Today's board</h2>
+        <div id="dBoard"></div>
+      </div>
+    </div>
   </section>
 
   <!-- QUIZ DETAIL -->
@@ -298,9 +327,9 @@ main{padding-bottom:64px}
 </div></div>
 <footer><div class="wrap">
   <div class="cols">
-    <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source soon.</div>
+    <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
     <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
-    <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
+    <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="https://github.com/hippogriff101/pride">Source on GitHub</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
   </div>
   <div class="meta"><span>© <span data-year>2026</span> Freddie · Made for the Hack Club community</span><span id="ver">Version <code>…</code></span></div>
 </div></footer>
@@ -326,7 +355,7 @@ const HOW = {
   type: ['A flag appears with no choices.', 'Type its name. Common short names work too, like "enby" or "ace".', 'Stuck? Skip it.'],
   colour: ['You get a flag name and empty stripes.', 'Click colours to fill the stripes from top to bottom, then press Check.', 'Click a stripe to change it.'],
 };
-let PROVIDERS = [], IDS = [], LINKB = null;
+let PROVIDERS = [], IDS = [], LINKB = null, DAILY = null;
 let ME = null, FLAGS = {}, BESTS = {}, QUIZZES = [], DIFFS = [], REF = null, INVITER = null, PRACTICE = null, PRACTICE_TODAY = 0;
 const maxOf = (q, d) => q.maxPoints?.[d] || 0;
 let DIFF = store.get('pfq-diff') || 'medium';
@@ -334,13 +363,14 @@ const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
 const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
 async function loadMe() {
-  const j = await api('/api/me');
+  const [j, d] = await Promise.all([api('/api/me'), api('/api/daily').catch(() => null)]);
+  DAILY = d;
   ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null; PRACTICE_TODAY = j.practiceToday || 0; IDS = j.identities || []; LINKB = j.linkBonus || null;
   BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
     ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
     : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
-  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin;
+  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily;
   document.querySelectorAll('[data-me-link]').forEach(a => a.parentElement.hidden = !ME?.username);
   document.querySelectorAll('[data-admin-link]').forEach(a => a.hidden = !ME?.admin);
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
@@ -383,6 +413,7 @@ function renderHome() {
   diffSeg($('homeDiff'), DIFF, id => { setDiff(id); renderHome(); });
   $('homeDiffBlurb').textContent = diffBlurb(DIFF);
   const groups = [['Find the flag', q => q.mode === 'find'], ['Name the flag', q => q.mode === 'name' && !q.count], ['Challenges', q => q.mode === 'type' || q.mode === 'colour' || q.count]];
+  renderDailyCard();
   $('groups').innerHTML = groups.map(([t, fn]) => {
     const qs = QUIZZES.filter(fn); if (!qs.length) return '';
     return `<h2>${t}</h2><div class="grid">${qs.map(q => {
@@ -392,6 +423,74 @@ function renderHome() {
         <span class="foot">${q.enabled ? (b ? `<span class="best">Best ${b.score}% · ${b.points}/${maxOf(q, DIFF)} pts</span>` : `<span class="muted">Up to ${maxOf(q, DIFF)} pts</span>`) : '<span class="muted">Switched off</span>'}<span aria-hidden="true">→</span></span></span></a>`;
     }).join('')}</div>`;
   }).join('');
+}
+
+// ---------- DAILY ----------
+// One square per flag: first try, second, third, or only after the answer was shown.
+const cellOf = (t, max) => t === 0 ? '🟩' : t >= max ? '🟥' : t === 1 ? '🟨' : '🟧';
+const gridOf = r => (r.grid || []).map(t => cellOf(t, r.maxTries || 3)).join('');
+// Guests aren't on the board, but their result is kept in the browser so they can still share it.
+const guestDaily = day => { try { return JSON.parse(store.get('pfq-daily-' + day)); } catch { return null; } };
+// Text to paste anywhere: score, time, the grid and a link back (the player's invite link when referrals are on).
+function shareText(r, number, streak) {
+  const link = location.origin + '/' + (FLAGS.referrals && REF?.code ? '?ref=' + REF.code : '') + '#daily';
+  return `Pride flag quiz · Daily #${number}\n${r.firstTry}/${r.total} first try · ${fmt(r.durationMs)}\n${gridOf(r)}${streak > 1 ? `\n🔥 ${streak}-day streak` : ''}\n${link}`;
+}
+const shareBox = text => `<div data-sharebox><div class="dshare" data-share-text>${esc(text)}</div><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn pri" data-copy>Copy result</button>${navigator.share ? '<button class="btn" data-share>Share…</button>' : ''}</div></div>`;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy],[data-share]'); if (!b) return;
+  const text = b.closest('[data-sharebox]').querySelector('[data-share-text]').textContent;
+  if (b.matches('[data-share]')) { navigator.share({ text }).catch(() => {}); return; }
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Copied!'; }
+  catch { getSelection().selectAllChildren(b.closest('[data-sharebox]').querySelector('[data-share-text]')); b.textContent = 'Press Ctrl+C'; }
+  setTimeout(() => { b.textContent = 'Copy result'; }, 2000);
+});
+function dailyResultHtml(r, number, streak, guest) {
+  return `<div class="dstat"><span class="bigN">${r.firstTry}/${r.total}</span><span>first try in <b>${fmt(r.durationMs)}</b></span>${r.rank ? `<span>#${r.rank} today</span>` : ''}${streak > 1 ? `<span>🔥 ${streak}-day streak</span>` : ''}</div>
+    <div class="egrid" role="img" aria-label="${r.firstTry} of ${r.total} right first time">${gridOf(r)}</div>
+    ${r.flagged ? "<p class=\"muted\">This run was unusually fast, so it's waiting for a quick check before it shows on the board.</p>" : ''}
+    ${guest ? `<p class="muted">Guest run, so it isn't on the board. <a href="#" data-signin>Sign in</a> to join tomorrow's.</p>` : ''}${shareBox(shareText(r, number, streak))}`;
+}
+function tickCountdown() {
+  if (!DAILY) return;
+  const ms = Date.parse(DAILY.nextAt) - Date.now();
+  const txt = ms <= 0 ? 'A new daily is out. Reload the page to play it.' : `Next daily in ${Math.floor(ms / 3600e3)}h ${Math.floor(ms / 60e3) % 60}m (midnight UTC).`;
+  document.querySelectorAll('[data-countdown]').forEach(e => { e.textContent = txt; });
+}
+setInterval(tickCountdown, 30e3);
+const dailyBlocked = () => !DAILY?.enabled ? 'The daily challenge is switched off right now.' : FLAGS.maintenance && !ME?.admin ? 'The quiz is down for maintenance. Back soon!'
+  : ME?.banned ? 'Your account is banned from the quiz.' : !ME && !FLAGS.guest_play ? 'Sign in to play the daily.' : '';
+function renderDailyCard() {
+  const el = $('dailyCard');
+  if (!DAILY?.enabled) { el.innerHTML = ''; return; }
+  const r = DAILY.played?.status === 'finished' ? DAILY.played : !ME ? guestDaily(DAILY.day) : null;
+  const right = r ? `<span class="egrid" aria-hidden="true">${gridOf(r)}</span>` : DAILY.played ? '<span class="muted">Played today</span>' : `<span class="btn pri">${DAILY.active ? 'Carry on' : 'Play'} →</span>`;
+  const sub = r ? `${r.firstTry}/${r.total} first try today${DAILY.streak > 1 ? ` · 🔥 ${DAILY.streak}-day streak` : ''}. Open it to share your result.`
+    : `Ten flags, the same for everyone. One go a day.${DAILY.streak && !DAILY.played ? ` 🔥 ${DAILY.streak}-day streak: play today to keep it.` : ''}`;
+  el.innerHTML = `<a class="dcard" href="#daily"><span class="t"><b>Daily challenge #${DAILY.number}</b><span>${esc(sub)}</span></span>${right}</a>`;
+}
+async function renderDaily() {
+  await loadMe().catch(() => {});
+  const d = DAILY;
+  if (!d) { $('dStatus').innerHTML = `<p class="notice bad">Couldn't load the daily. Try again in a moment.</p>`; return; }
+  $('dTitle').textContent = `Daily challenge #${d.number}`;
+  const blocked = dailyBlocked(), guestR = !ME ? guestDaily(d.day) : null;
+  let html;
+  if (d.played?.status === 'finished') html = dailyResultHtml(d.played, d.number, d.streak, false);
+  else if (guestR) html = dailyResultHtml(guestR, d.number, 0, true);
+  else if (d.played) html = `<p class="notice">${d.played.status === 'removed' ? "Today's run was removed by an admin." : "You started today's daily but didn't finish it within the hour, so that was your go."} A new one starts at midnight UTC.</p>`;
+  else if (blocked) html = `<p class="notice warn">${esc(blocked)}</p>`;
+  else html = `${d.active ? "<p>You've got today's daily in progress, and the clock is still running.</p>" : ''}${d.streak ? `<p>🔥 ${d.streak}-day streak. Play today to keep it going.</p>` : ''}
+    <div class="startrow" style="margin-top:6px"><a class="btn pri big" href="#play/daily">${d.active ? 'Carry on' : "Play today's daily"}</a></div>
+    ${!ME ? `<p class="muted">Playing as a guest: you can share your result, but only signed-in players go on the board. <a href="#" data-signin>Sign in</a></p>` : ''}`;
+  $('dStatus').innerHTML = html;
+  tickCountdown();
+  if (!FLAGS.leaderboards) { $('dBoard').innerHTML = '<div class="empty">Leaderboards are switched off right now.</div>'; return; }
+  $('dBoard').innerHTML = '<p class="muted">Loading…</p>';
+  try {
+    const b = await api('/api/leaderboard/daily');
+    $('dBoard').innerHTML = b.rows.length ? boardTable(b.rows) : `<div class="empty">Nobody has played today's daily yet. Be the first!</div>`;
+  } catch (e) { $('dBoard').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
 // ---------- QUIZ DETAIL ----------
@@ -434,27 +533,31 @@ function stopRun() { clearInterval(tick); R = null; $('ov').classList.remove('on
 function quit() {
   const id = R?.quiz.id || detailQuiz?.id;
   if (R && !R.finished && !quitArmed) { quitArmed = true; $('quit').textContent = 'Click again to quit'; setTimeout(() => { quitArmed = false; $('quit').textContent = 'Quit'; }, 3000); return; }
-  stopRun(); location.hash = id ? '#quiz/' + id : '#home';
+  stopRun(); location.hash = id === 'daily' ? '#daily' : id ? '#quiz/' + id : '#home';
 }
 $('quit').onclick = quit;
 
 async function startRun(quizId, diff) {
   stopRun(); quitArmed = false; $('quit').textContent = 'Quit';
-  const quiz = QUIZZES.find(q => q.id === quizId);
+  const isDaily = quizId === 'daily';
+  const quiz = isDaily ? { id: 'daily', title: `Daily challenge${DAILY ? ' #' + DAILY.number : ''}`, mode: 'name' } : QUIZZES.find(q => q.id === quizId);
   if (!quiz) { location.hash = '#home'; return; }
-  detailQuiz = quiz; setDiff(diff || DIFF);
-  $('pTitle').textContent = quiz.title; $('pDiff').innerHTML = diffPill(DIFF);
+  if (isDaily) detailQuiz = null; else { detailQuiz = quiz; setDiff(diff || DIFF); }
+  $('pTitle').textContent = quiz.title; $('pDiff').innerHTML = isDaily ? '' : diffPill(DIFF);
   $('askName').textContent = '…'; $('askLbl').textContent = '';
   $('sProg').textContent = '0/0'; $('sScore').textContent = '0'; $('sTime').textContent = '0:00';
   $('stage').innerHTML = '<p class="muted">Shuffling flags…</p>';
   let j;
-  try { j = await api('/api/runs', { quizId, difficulty: DIFF }); }
+  try { j = isDaily ? await api('/api/daily', {}) : await api('/api/runs', { quizId, difficulty: DIFF }); }
   catch (e) {
     if (e.body?.needsUsername) { location.hash = '#welcome'; return; }
+    if (e.body?.played) { location.hash = '#daily'; return; }
     $('askName').textContent = "Can't start";
-    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><a class="btn" href="#quiz/${esc(quizId)}">Back to the quiz</a>`; return;
+    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><a class="btn" href="${isDaily ? '#daily' : '#quiz/' + esc(quizId)}">Back to the ${isDaily ? 'daily' : 'quiz'}</a>`; return;
   }
-  R = { ...j, quiz, busy: false, t0: Date.now(), first: 0, done: 0 };
+  if (isDaily) { quiz.title = `Daily challenge #${j.daily.number}`; $('pTitle').textContent = quiz.title; }
+  // A resumed daily carries on from where it was, clock included.
+  R = { ...j, quiz, busy: false, t0: Date.now() - (j.elapsedMs || 0), first: j.firstTry || 0, done: j.index || 0 };
   $('askLbl').textContent = { find: '· Click on', name: '· Which flag is this?', type: '· Type the name', colour: '· Build this flag' }[R.mode];
   tick = setInterval(() => { if (R && !R.finished) $('sTime').textContent = fmt(Date.now() - R.t0).replace(/\.\d$/, ''); }, 250);
   if (R.mode === 'find') $('stage').innerHTML = `<div class="board" id="board">${R.board.map(c => `<button class="card" data-t="${esc(c.t)}" aria-label="Flag">${c.svg}<span class="lbl"></span></button>`).join('')}</div>`;
@@ -561,6 +664,7 @@ function finish(res) {
   clearInterval(tick); R.finished = true;
   $('sTime').textContent = fmt(res.durationMs);
   $('askName').textContent = 'All done!';
+  if (res.daily) return finishDaily(res);
   const pb = res.previousBest, q = R.quiz;
   const better = pb && (res.score > pb.score || (res.score === pb.score && res.durationMs < pb.durationMs));
   let extra;
@@ -576,6 +680,16 @@ function finish(res) {
     <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
   $('ov').classList.add('on'); $('again').focus();
   $('again').onclick = () => startRun(q.id, res.difficulty);
+  $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
+  loadMe().catch(() => {});
+}
+
+function finishDaily(res) {
+  const d = res.daily, r = { ...res, grid: d.grid, maxTries: d.maxTries, rank: d.rank };
+  if (res.guest) store.set('pfq-daily-' + d.day, JSON.stringify({ firstTry: r.firstTry, total: r.total, durationMs: r.durationMs, grid: d.grid, maxTries: d.maxTries }));
+  $('sheet').innerHTML = `<h2 id="rTitle">Daily challenge #${d.number}</h2>${dailyResultHtml(r, d.number, d.streak || 0, res.guest)}
+    <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>`;
+  $('ov').classList.add('on'); $('sheet').querySelector('[data-copy]').focus();
   $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
   loadMe().catch(() => {});
 }
@@ -661,7 +775,7 @@ async function renderMe() {
   $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
   try {
     const runs = await api('/api/me/runs');
-    const title = id => QUIZZES.find(q => q.id === id)?.title || id;
+    const title = id => id === 'daily' ? 'Daily challenge' : QUIZZES.find(q => q.id === id)?.title || id;
     $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th class="n">Practice</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td class="n">${r.practice ? '+' + r.practice : '—'}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
   } catch (e) { $('mRuns').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -689,7 +803,7 @@ function renderInvite() {
 }
 
 // ---------- ROUTER ----------
-const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome'];
+const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily'];
 function route() {
   let [v, a, b] = (location.hash.slice(1) || 'home').split('/');
   if (!VIEWS.includes(v)) v = 'home';
@@ -697,13 +811,14 @@ function route() {
   if (v === 'welcome' && (!ME || ME.username)) v = 'home';
   if (v !== 'play') stopRun();
   for (const s of VIEWS) $('v-' + s).hidden = s !== v;
-  const navV = v === 'quiz' || v === 'play' ? 'home' : v;
+  const navV = v === 'play' && a === 'daily' ? 'daily' : v === 'quiz' || v === 'play' ? 'home' : v;
   document.querySelectorAll('nav.main a[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === navV));
   if (v === 'home') renderHome();
   if (v === 'quiz') renderQuiz(a);
   if (v === 'play') startRun(a, b);
   if (v === 'boards') renderBoards(a, b);
   if (v === 'me') renderMe();
+  if (v === 'daily') renderDaily();
   if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }
@@ -717,7 +832,7 @@ addEventListener('hashchange', route);
   }
 fetch('/api/meta').then(r => r.json()).then(m => {
   const v = document.getElementById('ver');
-  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit <code title="${m.commit || ''}">${m.short}</code>${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
   if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${m.env.toUpperCase()}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });

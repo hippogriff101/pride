@@ -194,3 +194,27 @@ export function revealFor(st) {
 }
 
 export const flagName = st => FLAGS[st.qs[st.i].f].name;
+
+// ---------- daily challenge ----------
+// Ten name-the-flag questions, the same for everyone on a given UTC day, in the same order.
+// The order comes from an HMAC of the date, so it can't be worked out ahead from the public code.
+export const DAILY = { id: 'daily', count: 10, diff: 'medium', epoch: Date.UTC(2026, 11, 12) };
+export const dailyNumber = day => Math.floor((Date.parse(day + 'T00:00:00Z') - DAILY.epoch) / 86400e3) + 1;
+// mulberry32: small seeded PRNG, so the daily's draw repeats exactly for everyone.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const seededShuffle = (a, rnd) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+export function newDailyState(day, secret) {
+  const rnd = seeded(crypto.createHmac('sha256', secret).update('daily:' + day).digest().readUInt32LE(0));
+  const d = diffOf(DAILY.diff);
+  // res[i] is how many misses question i took before the right answer: the shareable grid.
+  const st = { mode: 'name', diff: d.id, maxTries: d.tries, i: 0, tries: 0, firstTry: 0, misses: 0, times: [], qs: [], res: [], daily: day };
+  for (const f of seededShuffle(FLAGS, rnd).slice(0, DAILY.count)) {
+    const others = seededShuffle(FLAGS.filter(x => x.id !== f.id), rnd).slice(0, d.opts - 1);
+    // Choices are in the same order for everyone; only the answer tokens are random per run.
+    st.qs.push({ f: f.id, opts: seededShuffle([f, ...others], rnd).map(x => ({ t: tok(), f: x.id })) });
+  }
+  return st;
+}

@@ -1,6 +1,32 @@
-# Pride flag quiz
+<h1 align="center">🏳️‍🌈 Pride flag quiz</h1>
+<h3 align="center">How many LGBTQ+ flags can you spot first time?</h3>
 
-A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth and boykisser.gg sign-in, usernames, easy/medium/hard modes, saved scores, speedruns, a points leaderboard, anti-cheat, feature flags and an admin dashboard. Live at https://pride.yershon.dev.
+<div align="center">
+
+[![Play now](https://img.shields.io/badge/play%20now-pride.yershon.dev-ff63b0)](https://pride.yershon.dev)
+[![CI](https://github.com/hippogriff101/pride/actions/workflows/ci.yml/badge.svg?branch=staging)](https://github.com/hippogriff101/pride/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/hippogriff101/pride?color=orange)](LICENSE)
+[![Version](https://img.shields.io/github/package-json/v/hippogriff101/pride/main?label=version)](package.json)
+
+</div>
+
+<p align="center"><img src="docs/screenshot.png" alt="The quiz picker: find the flag, name the flag and challenge quizzes, with easy, medium and hard modes" width="800"></p>
+
+A Seterra-style quiz for LGBTQ+ pride flags. Find them on a wall of flags, name them, type them from memory, or rebuild them stripe by stripe. Then climb the leaderboards. **[Play it at pride.yershon.dev →](https://pride.yershon.dev)**
+
+## Why you'll like it
+
+- **Five ways to play**: find the flag, name the flag, type the name, a quick 10-flag sprint, and a colour builder.
+- **Easy, medium and hard**: start with the best-known flags, or go for six choices, one try and near-identical decoy shades.
+- **Leaderboards and speedruns** for every quiz and difficulty, plus an overall points board.
+- **Play as a guest straight away**, or sign in with Hack Club or boykisser.gg to save your scores.
+- **Fair play**: the server holds the answers and the clock, so the boards can't be botted.
+- **Private by design**: no ads, no tracking, raw IP addresses are never stored, and you can delete your account any time. See the [privacy notice](https://pride.yershon.dev/privacy).
+- **Open source** under the [MIT license](LICENSE). Spot a missing flag? [Add it](#adding-flags). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+The rest of this README covers how it works, for players who want the details and for contributors.
 
 ## Quizzes
 
@@ -9,6 +35,7 @@ A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth and boykisser.g
 - **Type the name**: no choices, typo-tolerant, with common short names accepted (e.g. "enby", "ace", "mlm")
 - **Quick 10-flag sprint**: 10 random flags, built for speedruns
 - **Colour builder**: rebuild 10 flags stripe by stripe from a palette
+- **Daily challenge**: 10 name-the-flag questions, the same for everyone each day (see below)
 
 ## Difficulty
 
@@ -22,6 +49,18 @@ A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth and boykisser.g
 | Points | ×0.5 | ×1 | ×2 |
 
 Every quiz has its own leaderboard and speedrun board for each difficulty.
+
+## Daily challenge
+
+Every UTC day there's one shared set of 10 name-the-flag questions (medium rules: 4 choices, 3 tries). Everyone gets the same flags and choices in the same order.
+
+- The day's flags come from an HMAC of the date (`DAILY_SECRET`), so they can't be worked out ahead from the public code. Answer tokens are still random for each run.
+- Signed-in players get **one go a day** (a unique index on `runs (user_id, daily_day)`). Opening it again while it's in progress resumes the same run with the clock still running, so leaving never buys a preview or time. Starting another quiz doesn't abandon it.
+- It has its own board for the day (first-try score, then time) and a streak of days in a row. It earns **no points** and is kept out of personal bests, the points leaderboard and re-scoring, so `src/points.js` is untouched.
+- The result can be copied or shared as text with an emoji grid (🟩 first try, 🟨 second, 🟧 third, 🟥 after the answer was shown) and a link back, which is the player's invite link when referrals are on.
+- Guests can play and share, but aren't on the board. Their result is kept in the browser only.
+- Anti-cheat applies as usual: flagged runs stay off the board until reviewed.
+- The `daily` flag (on / admins / off) controls it. API: `GET /api/daily`, `POST /api/daily`, `GET /api/leaderboard/daily?day=YYYY-MM-DD`.
 
 ## Sign-in
 
@@ -48,7 +87,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
@@ -108,13 +147,15 @@ feature/*, fix/*, chore/*  ──PR──▶  staging  ──PR (human review)�
 
 Staging has its own database, so test accounts and scores there never touch production. Sign-in on staging needs the staging callback URLs (`https://staging.pride.yershon.dev/auth/callback` and `/auth/boykisser/callback`) added to the Hack Club Auth and boykisser.gg apps, plus `HCA_CLIENT_SECRET`/`BK_CLIENT_SECRET` set on the staging deployment.
 
-Contributing from a fork? Open your pull request into `staging`. See `CONTRIBUTING.md`.
+Contributing from a fork? Open your pull request into `staging`. See `CONTRIBUTING.md`. What shipped in each release is in `CHANGELOG.md`.
 
 AI coding agents working on the repo follow `AGENTS.md` (`CLAUDE.md` points Claude Code at it).
 
 ## Credits
 
-Made by [Freddie](https://freddieyershon.co.uk). Most of the code was written with **Claude Opus 5.5** (Anthropic's AI model), working from Freddie's direction and with Freddie reviewing what ships. Commits don't carry `Co-authored-by` trailers. This note is the record of how it was built. It will be open-sourced at some point. Contact: pride@yershon.dev.
+Made by [Freddie](https://freddieyershon.co.uk). Most of the code was written with **Claude Opus 5.5** (Anthropic's AI model), working from Freddie's direction and with Freddie reviewing what ships. Commits don't carry `Co-authored-by` trailers. This note is the record of how it was built. Contact: pride@yershon.dev.
+
+The code is open source under the [MIT license](LICENSE). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The footer shows the version (`package.json`) and the git commit the running build came from. The Docker build's first stage reads the commit from `.git` (`src/version.js`), and a local checkout reads it directly.
 
@@ -128,6 +169,7 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
 | `ADMIN_EMAILS` | Comma-separated emails that become admins when they sign in |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
+| `DAILY_SECRET` | Optional but recommended in production. Seeds the daily challenge's flags so they can't be predicted. Falls back to `IP_SALT`, then a fixed default |
 
 ## Running locally
 

@@ -41,7 +41,7 @@ const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
 check('healthz', async () => { const r = await api('/healthz'); assert.equal(r.status, 200); assert.equal(r.json, 'ok'); });
-check('meta has a version', async () => { const r = await api('/api/meta'); assert.equal(r.status, 200); assert.ok(r.json.version); });
+check('meta has a version', async () => { const r = await api('/api/meta'); assert.equal(r.status, 200); assert.ok(r.json.version); assert.match(r.json.repo, /^https:\/\/github\.com\//); });
 check('quizzes list', async () => {
   const r = await api('/api/quizzes'); assert.equal(r.status, 200);
   assert.ok(r.json.quizzes.length >= 5); assert.ok(r.json.quizzes.find(q => q.id === 'type-all'));
@@ -75,6 +75,44 @@ check('guest plays a full run', async () => {
   assert.equal(last.json.result.points, 0, 'guests never earn points');
   const again = await api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, skip: true } });
   assert.equal(again.status, 409, 'a finished run takes no more answers');
+});
+check('daily challenge info', async () => {
+  const r = await api('/api/daily'); assert.equal(r.status, 200);
+  assert.match(r.json.day, /^\d{4}-\d{2}-\d{2}$/); assert.ok(r.json.number >= 1); assert.equal(r.json.count, 10); assert.equal(r.json.enabled, true);
+});
+check('daily is only started through /api/daily', async () => {
+  assert.equal((await api('/api/runs', { method: 'POST', body: { quizId: 'daily' } })).status, 404);
+});
+check('daily is the same flags for everyone, and a full run gives a share grid', async () => {
+  const a = await api('/api/daily', { method: 'POST', body: {} }), b = await api('/api/daily', { method: 'POST', body: {} });
+  assert.equal(a.status, 200, JSON.stringify(a.json)); assert.equal(b.status, 200);
+  assert.equal(a.json.total, 10); assert.ok(a.json.daily.number >= 1);
+  assert.equal(a.json.question.svg, b.json.question.svg, 'same first flag');
+  assert.deepEqual(a.json.question.options.map(o => o.name), b.json.question.options.map(o => o.name), 'same choices in the same order');
+  assert.notEqual(a.json.key, b.json.key);
+  assert.ok(!JSON.stringify(a.json).includes('"f":'), 'start must not leak flag ids');
+  // Try each choice in order until one is right, counting misses, so we know what the grid should say.
+  const { runId, key } = b.json, misses = [];
+  let q = b.json.question, last;
+  for (let i = 0; i < 10; i++) {
+    let miss = 0;
+    for (const o of q.options) {
+      last = await api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, answer: o.t } });
+      assert.equal(last.status, 200, JSON.stringify(last.json));
+      if (last.json.correct) break;
+      miss++;
+    }
+    misses.push(miss); q = last.json.question;
+  }
+  assert.equal(last.json.done, true);
+  const res = last.json.result;
+  assert.deepEqual(res.daily.grid, misses);
+  assert.equal(res.firstTry, misses.filter(m => m === 0).length);
+  assert.equal(res.points, 0, 'the daily never earns points');
+});
+check('daily leaderboard responds', async () => {
+  const r = await api('/api/leaderboard/daily'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.json.rows));
+  assert.equal((await api('/api/leaderboard/daily?day=nonsense')).status, 200);
 });
 check('leaderboards respond', async () => {
   assert.equal((await api('/api/leaderboard/points')).status, 200);
