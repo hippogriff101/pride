@@ -1,6 +1,32 @@
-# Pride flag quiz
+<h1 align="center">🏳️‍🌈 Pride flag quiz</h1>
+<h3 align="center">How many LGBTQ+ flags can you spot first time?</h3>
 
-A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth and boykisser.gg sign-in, usernames, easy/medium/hard modes, saved scores, speedruns, a points leaderboard, anti-cheat, feature flags and an admin dashboard. Live at https://pride.yershon.dev.
+<div align="center">
+
+[![Play now](https://img.shields.io/badge/play%20now-pride.yershon.dev-ff63b0)](https://pride.yershon.dev)
+[![CI](https://github.com/hippogriff101/pride/actions/workflows/ci.yml/badge.svg?branch=staging)](https://github.com/hippogriff101/pride/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/hippogriff101/pride?color=orange)](LICENSE)
+[![Version](https://img.shields.io/github/package-json/v/hippogriff101/pride/main?label=version)](package.json)
+
+</div>
+
+<p align="center"><img src="docs/screenshot.png" alt="The quiz picker: find the flag, name the flag and challenge quizzes, with easy, medium and hard modes" width="800"></p>
+
+A Seterra-style quiz for LGBTQ+ pride flags. Find them on a wall of flags, name them, type them from memory, or rebuild them stripe by stripe. Then climb the leaderboards. **[Play it at pride.yershon.dev →](https://pride.yershon.dev)**
+
+## Why you'll like it
+
+- **Five ways to play**: find the flag, name the flag, type the name, a quick 10-flag sprint, and a colour builder.
+- **Easy, medium and hard**: start with the best-known flags, or go for six choices, one try and near-identical decoy shades.
+- **Leaderboards and speedruns** for every quiz and difficulty, plus an overall points board.
+- **Play as a guest straight away**, or sign in with Hack Club or boykisser.gg to save your scores.
+- **Fair play**: the server holds the answers and the clock, so the boards can't be botted.
+- **Private by design**: no ads, no tracking, raw IP addresses are never stored, and you can delete your account any time. See the [privacy notice](https://pride.yershon.dev/privacy).
+- **Open source** under the [MIT license](LICENSE). Spot a missing flag? [Add it](#adding-flags). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+The rest of this README covers how it works, for players who want the details and for contributors.
 
 ## Quizzes
 
@@ -114,7 +140,9 @@ AI coding agents working on the repo follow `AGENTS.md` (`CLAUDE.md` points Clau
 
 ## Credits
 
-Made by [Freddie](https://freddieyershon.co.uk). Most of the code was written with **Claude Opus 5.5** (Anthropic's AI model), working from Freddie's direction and with Freddie reviewing what ships. Commits don't carry `Co-authored-by` trailers. This note is the record of how it was built. It will be open-sourced at some point. Contact: pride@yershon.dev.
+Made by [Freddie](https://freddieyershon.co.uk). Most of the code was written with **Claude Opus 5.5** (Anthropic's AI model), working from Freddie's direction and with Freddie reviewing what ships. Commits don't carry `Co-authored-by` trailers. This note is the record of how it was built. Contact: pride@yershon.dev.
+
+The code is open source under the [MIT license](LICENSE). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The footer shows the version (`package.json`) and the git commit the running build came from. The Docker build's first stage reads the commit from `.git` (`src/version.js`), and a local checkout reads it directly.
 
