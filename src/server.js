@@ -25,8 +25,24 @@ const one = async (text, params) => (await q(text, params)).rows[0];
 const app = new Hono();
 const rid = () => crypto.randomBytes(24).toString('base64url');
 const today = () => new Date().toISOString().slice(0, 10);
-const ipOf = c => (c.req.header('x-forwarded-for') || '').split(',')[0].trim() || c.req.header('x-real-ip') || 'local';
-const ipHash = ip => crypto.createHash('sha256').update((env.IP_SALT || 'pride') + ip).digest('hex').slice(0, 16);
+// The visitor's real IP, or null when we only see a proxy or cluster address.
+// Orchard's ingress currently forwards an internal address (10.42.x.x) for everyone, so those
+// must never be treated as "the same network", or every referral would look like an alt account.
+const PRIVATE_IP = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|::ffff:(10|127|192\.168)\.|f[cd][0-9a-f]{2}:|fe80:)/i;
+function ipOf(c) {
+  const chain = [c.req.header('cf-connecting-ip'), ...(c.req.header('x-forwarded-for') || '').split(','), c.req.header('x-real-ip')]
+    .map(s => (s || '').trim()).filter(Boolean);
+  return chain.find(ip => !PRIVATE_IP.test(ip)) || null;
+}
+const ipHash = ip => ip ? crypto.createHash('sha256').update((env.IP_SALT || 'pride') + ip).digest('hex').slice(0, 16) : null;
+// Guests are told apart by IP when we have one, otherwise by a random browser cookie.
+function guestKey(c) {
+  const ip = ipOf(c);
+  if (ip) return 'ip' + ipHash(ip);
+  let g = getCookie(c, 'gid');
+  if (!g || !/^[A-Za-z0-9_-]{16,32}$/.test(g)) { g = crypto.randomBytes(12).toString('base64url'); setCookie(c, 'gid', g, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 365 * 86400 }); }
+  return 'g' + g;
+}
 
 // ---------- tiny in-memory rate limiter ----------
 const buckets = new Map();
@@ -381,7 +397,7 @@ app.post('/api/runs', async c => {
   if (u && !u.username) return c.json({ error: 'Pick a username first.', needsUsername: true }, 403);
   if (!flag(c, quiz.flag)) return c.json({ error: 'This quiz is switched off right now.' }, 403);
   if (d.id !== 'medium' && !flag(c, 'difficulty_' + d.id)) return c.json({ error: `${d.label} mode is switched off right now.` }, 403);
-  const who = u ? 'u' + u.id : 'ip' + ipHash(ipOf(c));
+  const who = u ? 'u' + u.id : guestKey(c);
   if (limited('start:' + who, u ? 60 : 30, 3600e3)) return c.json({ error: 'That is a lot of runs. Take a breather and try again in a bit.' }, 429);
   if (u) await q(`UPDATE runs SET status = 'abandoned' WHERE user_id = $1 AND status = 'active'`, [u.id]);
   const st = newRunState(quiz, d.id);
@@ -646,9 +662,6 @@ app.get('/api/admin/log', async c => {
 });
 
 app.get('/healthz', c => c.text('ok'));
-// TEMPORARY: shows which address headers reach the app through the proxy. Only echoes the caller's own request.
-app.get('/api/debug/ip', c => c.json(Object.fromEntries(['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip', 'true-client-ip', 'x-forwarded-proto', 'x-forwarded-host', 'cf-ray', 'forwarded', 'x-envoy-external-address']
-  .map(h => [h, c.req.header(h) || null]).concat([['remote', c.env?.incoming?.socket?.remoteAddress || null]]))));
 app.get('/admin', serveStatic({ path: './public/admin.html' }));
 app.get('/privacy', serveStatic({ path: './public/privacy.html' }));
 app.use('/*', serveStatic({ root: './public' }));

@@ -62,6 +62,7 @@ Every player gets an invite link (`/?ref=CODE`). Someone who signs up through it
 
 - An inviter earns from up to 10 friends. Friends after that still get their +25.
 - If the new player has played from the same network as their inviter, both bonuses are **held** for an admin to approve or revoke in the dashboard.
+  - The check only uses real public IPs. Internal proxy addresses, like the `10.42.x.x` that Orchard's ingress currently forwards for everyone, count as unknown and never as a shared network. Until the ingress passes real client IPs through (Traefik `externalTrafficPolicy: Local`), nothing gets held, and guest rate limits fall back to a browser cookie.
 - Bonuses linked to a banned player stop counting.
 - The `referrals` flag switches off new rewards. Points already earned stay.
 
