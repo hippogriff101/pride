@@ -1,40 +1,68 @@
-// Flipper-style feature flags. Each flag is "on", "off" or "admins" (on for admins only).
+// Flipper-style feature flags, stored as "on", "off" or "admins" (on for admins only).
 // Defaults live here; the admin dashboard stores overrides in the flags table.
+//
+// Not every flag can sensibly be "admins only": guests are never admins, and maintenance
+// mode already lets admins through. `states` lists what each flag allows, and `requires`
+// names flags it depends on, so a flag never claims to be on while its parent is off.
+const SWITCH = ['on', 'off'];
+const ROLLOUT = ['on', 'admins', 'off'];
+
 export const FLAG_DEFS = [
-  { key: 'maintenance', def: 'off', group: 'Site', label: 'Maintenance mode', desc: 'Only admins can start runs. Everyone else sees a notice.' },
-  { key: 'login_boykisser', def: 'on', group: 'Site', label: 'Sign in with boykisser.gg', desc: 'Show boykisser.gg as a sign-in option (needs BK_CLIENT_ID and BK_CLIENT_SECRET). Hack Club sign-in is always on.' },
-  { key: 'signups', def: 'on', group: 'Site', label: 'New sign-ups', desc: 'Let new Hack Club accounts join. Existing players can always sign in.' },
-  { key: 'guest_play', def: 'on', group: 'Site', label: 'Guest play', desc: 'Let people play without signing in. Guest scores are never saved.' },
-  { key: 'referrals', def: 'on', group: 'Site', label: 'Referrals', desc: 'Invite links and referral bonus points. Off: no new rewards; points already earned stay.' },
-  { key: 'link_bonus', def: 'on', group: 'Site', label: 'Bonus for connecting both sign-ins', desc: 'One-time bonus points for connecting Hack Club and boykisser.gg to the same account.' },
-  { key: 'username_changes', def: 'on', group: 'Site', label: 'Username changes', desc: 'Let players change their username, once a week.' },
-  { key: 'leaderboards', def: 'on', group: 'Leaderboards', label: 'Quiz leaderboards', desc: 'Best scores for each quiz.' },
-  { key: 'speedruns', def: 'on', group: 'Leaderboards', label: 'Speedrun rankings', desc: '100%-only runs ranked by time.' },
-  { key: 'points', def: 'on', group: 'Leaderboards', label: 'Points leaderboard', desc: 'The overall points table.' },
-  { key: 'quiz_find', def: 'on', group: 'Quizzes', label: 'Find the flag', desc: 'All four find-the-flag quizzes.' },
-  { key: 'quiz_name', def: 'on', group: 'Quizzes', label: 'Name the flag', desc: 'All four name-the-flag quizzes.' },
-  { key: 'quiz_type', def: 'on', group: 'Quizzes', label: 'Type the name', desc: '' },
-  { key: 'quiz_sprint', def: 'on', group: 'Quizzes', label: 'Quick 10-flag sprint', desc: '' },
-  { key: 'quiz_colour', def: 'on', group: 'Quizzes', label: 'Colour builder', desc: '' },
-  { key: 'difficulty_easy', def: 'on', group: 'Quizzes', label: 'Easy mode', desc: 'Medium is always available.' },
-  { key: 'difficulty_hard', def: 'on', group: 'Quizzes', label: 'Hard mode', desc: '' },
-  { key: 'anti_cheat', def: 'on', group: 'Safety', label: 'Hold suspicious runs', desc: 'Keep too-fast or robotic runs off the leaderboards until an admin reviews them. Off: every run counts straight away.' },
+  { key: 'maintenance', def: 'off', states: SWITCH, group: 'Site', label: 'Maintenance mode', desc: 'Only admins can start runs. Everyone else sees a notice.' },
+  { key: 'signups', def: 'on', states: SWITCH, group: 'Site', label: 'New sign-ups', desc: 'Let new accounts join. Existing players can always sign in.' },
+  { key: 'guest_play', def: 'on', states: SWITCH, group: 'Site', label: 'Guest play', desc: 'Let people play without signing in. Guest scores are never saved.' },
+  { key: 'login_boykisser', def: 'on', states: ROLLOUT, group: 'Site', label: 'Sign in with boykisser.gg', desc: 'Offer boykisser.gg sign-in (needs BK_CLIENT_ID and BK_CLIENT_SECRET). Admins only: try it before players see it. Hack Club sign-in is always on.' },
+  { key: 'username_changes', def: 'on', states: SWITCH, group: 'Site', label: 'Username changes', desc: 'Let players change their username, once a week.' },
+  { key: 'referrals', def: 'on', states: SWITCH, group: 'Bonuses', label: 'Referrals', desc: 'Invite links and referral bonus points. Off: no new rewards; points already earned stay.' },
+  { key: 'link_bonus', def: 'on', states: SWITCH, requires: ['login_boykisser'], group: 'Bonuses', label: 'Bonus for connecting both sign-ins', desc: 'One-time bonus for connecting Hack Club and boykisser.gg to the same account.' },
+  { key: 'leaderboards', def: 'on', states: ROLLOUT, group: 'Leaderboards', label: 'Quiz leaderboards', desc: 'Best scores for each quiz.' },
+  { key: 'speedruns', def: 'on', states: ROLLOUT, requires: ['leaderboards'], group: 'Leaderboards', label: 'Speedrun rankings', desc: '100%-only runs ranked by time.' },
+  { key: 'points', def: 'on', states: ROLLOUT, group: 'Leaderboards', label: 'Points leaderboard', desc: 'The overall points table.' },
+  { key: 'quiz_find', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Find the flag', desc: 'All four find-the-flag quizzes.' },
+  { key: 'quiz_name', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Name the flag', desc: 'All four name-the-flag quizzes.' },
+  { key: 'quiz_type', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Type the name', desc: '' },
+  { key: 'quiz_sprint', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Quick 10-flag sprint', desc: '' },
+  { key: 'quiz_colour', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Colour builder', desc: '' },
+  { key: 'difficulty_easy', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Easy mode', desc: 'Medium is always available.' },
+  { key: 'difficulty_hard', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Hard mode', desc: '' },
+  { key: 'anti_cheat', def: 'on', states: SWITCH, group: 'Safety', label: 'Hold suspicious runs', desc: 'Keep too-fast or robotic runs off the leaderboards until an admin reviews them. Off: every run counts straight away.' },
 ];
-const STATES = ['on', 'off', 'admins'];
-export const isState = s => STATES.includes(s);
+const DEF = Object.fromEntries(FLAG_DEFS.map(f => [f.key, f]));
+export const allowedStates = key => DEF[key]?.states || [];
+export const isAllowed = (key, state) => allowedStates(key).includes(state);
 
 let cache = null, cachedAt = 0;
 export async function loadFlags(q) {
   if (cache && Date.now() - cachedAt < 5000) return cache;
   const rows = (await q('SELECT key, state FROM flags')).rows;
   const saved = Object.fromEntries(rows.map(r => [r.key, r.state]));
-  cache = Object.fromEntries(FLAG_DEFS.map(f => [f.key, saved[f.key] || f.def]));
+  // A stored state the flag no longer allows (e.g. guest play "admins") falls back to the default.
+  cache = Object.fromEntries(FLAG_DEFS.map(f => [f.key, isAllowed(f.key, saved[f.key]) ? saved[f.key] : f.def]));
   cachedAt = Date.now();
   return cache;
 }
 export const clearFlagCache = () => { cache = null; };
 
-// Resolve every flag to true/false for one viewer.
+// Resolve every flag to true/false for one viewer. A flag is only on if everything it requires is on too.
 export function resolveFlags(states, user) {
-  return Object.fromEntries(Object.entries(states).map(([k, s]) => [k, s === 'on' || (s === 'admins' && !!user?.is_admin)]));
+  const own = k => states[k] === 'on' || (states[k] === 'admins' && !!user?.is_admin);
+  const out = {};
+  const resolve = k => (k in out ? out[k] : (out[k] = own(k) && (DEF[k]?.requires || []).every(resolve)));
+  FLAG_DEFS.forEach(f => resolve(f.key));
+  return out;
+}
+
+// Plain-English warnings about combinations that lock players out or do nothing.
+export function flagWarnings(states) {
+  const player = resolveFlags(states, null), w = [];
+  const label = k => DEF[k].label;
+  if (states.maintenance === 'on') w.push({ level: 'bad', text: "Maintenance mode is on, so players can't start runs. Admins still can." });
+  if (states.guest_play === 'off' && states.signups === 'off') w.push({ level: 'bad', text: 'Guest play and new sign-ups are both off, so nobody new can play at all.' });
+  const quizzes = FLAG_DEFS.filter(f => f.key.startsWith('quiz_'));
+  if (quizzes.every(f => !player[f.key])) w.push({ level: 'bad', text: 'Every quiz is off or admins-only, so players have nothing to play.' });
+  for (const f of FLAG_DEFS) for (const r of f.requires || [])
+    if (states[f.key] !== 'off' && states[r] !== 'on') w.push({ level: 'warn', text: `"${label(f.key)}" is on, but it depends on "${label(r)}", which is ${states[r] === 'admins' ? 'admins-only' : 'off'}. Players won't get it until that's on.` });
+  if (!player.points && (states.referrals === 'on' || player.link_bonus)) w.push({ level: 'info', text: 'Bonus points are still being earned, but the points leaderboard is hidden, so players can\'t see them.' });
+  if (states.anti_cheat === 'off') w.push({ level: 'warn', text: "Suspicious runs aren't being held, so every run counts on the leaderboards straight away." });
+  return w;
 }

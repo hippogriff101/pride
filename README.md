@@ -40,7 +40,13 @@ New players pick a username the first time they sign in: 3–20 letters, numbers
 
 ## Feature flags
 
-Flipper-style flags in `src/flags.js`, each set to **on**, **admins** (on only for admins, handy for testing) or **off** from the admin dashboard. The server enforces them, not just the UI.
+Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced by the server, not just the UI.
+
+- **Switches** (on / off) are for flags where "admins only" means nothing: maintenance mode (admins always get through), sign-ups, guest play (guests are never admins), username changes, referrals, the linking bonus and anti-cheat.
+- **Rollouts** (on / admins / off) can be tried by admins before players see them: each quiz type, easy and hard mode, the leaderboards, and boykisser.gg sign-in.
+- **Dependencies**: a flag that `requires` another is only on when that one is too. Speedrun rankings need quiz leaderboards, and the linking bonus needs boykisser.gg sign-in.
+- The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
+- A stored state a flag no longer allows falls back to that flag's default.
 
 Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
 

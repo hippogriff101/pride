@@ -60,6 +60,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tri button[aria-pressed=true][data-s=on]{background:var(--ok);color:#fff}
 .tri button[aria-pressed=true][data-s=off]{background:var(--bad);color:#fff}
 .tri button[aria-pressed=true][data-s=admins]{background:#7a5af5;color:#fff}
+.frow small.needs{display:block;margin-top:2px;color:var(--mute)}.frow small.needs::before{content:"↳ "}
+.frow small.needs.unmet{color:var(--bad)}
+.fwarn{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.fwarn p{margin:0;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--mute)}
+.fwarn p.bad{border-left-color:var(--bad)}.fwarn p.warn{border-left-color:#e0a100}.fwarn p.info{border-left-color:#5b8def}
 .ov{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:16px;background:#0008}.ov.on{display:grid}
 .sheet{width:min(440px,100%);background:var(--card);border-radius:16px;padding:22px}
 .sheet input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:10px 0 14px}
@@ -165,10 +170,11 @@ async function log() {
 }
 
 async function flags() {
-  const rows = await api('/api/admin/flags');
+  const { flags: rows, warnings } = await api('/api/admin/flags');
+  const byKey = Object.fromEntries(rows.map(f => [f.key, f]));
   const groups = [...new Set(rows.map(f => f.group))];
-  $('flags').innerHTML = `<div class="fgroups">${groups.map(g => `<div class="fgroup"><h3>${esc(g)}</h3>${rows.filter(f => f.group === g).map(f => `<div class="frow"><div><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</div>
-    <div class="tri" role="group" aria-label="${esc(f.label)}">${['on', 'admins', 'off'].map(st => `<button data-flag="${esc(f.key)}" data-s="${st}" aria-pressed="${f.state === st}">${st === 'admins' ? 'Admins' : st === 'on' ? 'On' : 'Off'}</button>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>`;
+  $('flags').innerHTML = (warnings.length ? `<div class="fwarn">${warnings.map(w => `<p class="${w.level}">${esc(w.text)}</p>`).join('')}</div>` : '') + `<div class="fgroups">${groups.map(g => `<div class="fgroup"><h3>${esc(g)}</h3>${rows.filter(f => f.group === g).map(f => `<div class="frow"><div><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}${(f.requires || []).map(r => `<small class="needs${byKey[r].state === 'on' ? '' : ' unmet'}">Needs ${esc(byKey[r].label)}</small>`).join('')}</div>
+    <div class="tri" role="group" aria-label="${esc(f.label)}">${f.states.map(st => `<button data-flag="${esc(f.key)}" data-s="${st}" aria-pressed="${f.state === st}">${st === 'admins' ? 'Admins' : st === 'on' ? 'On' : 'Off'}</button>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>`;
 }
 async function refs() {
   const rows = await api('/api/admin/referrals');
