@@ -222,7 +222,8 @@ async function finishLogin(c, key) {
 app.get('/auth/callback', c => finishLogin(c, 'hca'));
 app.get('/auth/:provider/callback', c => finishLogin(c, c.req.param('provider')));
 
-app.get('/api/meta', c => c.json({ ...VERSION, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev' }));
+const APP_ENV = env.APP_ENV || 'production';
+app.get('/api/meta', c => c.json({ ...VERSION, env: APP_ENV, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev' }));
 
 app.get('/api/auth/providers', c => c.json(Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }))));
 
