@@ -2,6 +2,18 @@
 
 What changed in each release of the Pride flag quiz. Players first, then admins and developers. Versions follow the rules in `AGENTS.md` → Releasing: feature releases bump the minor number, fix releases the patch.
 
+## 1.7.1
+
+**Players**
+- The quiz no longer goes down when its database restarts. On 12 December it was down for about a minute at 16:04 UTC. Now it waits for the database to come back.
+
+**Admins**
+- Nothing to set. Optional new env var `DB_WAIT_SECONDS` changes how long the server waits for the database at startup before giving up (default 120).
+
+**Developers**
+- At boot the server retries the database with backoff instead of exiting on the first refused connection. It also handles the pool's `error` event, so a dropped idle connection no longer crashes a running server.
+- The smoke test checks that boot retries, then gives up, when the database is unreachable.
+
 ## 1.7.0
 
 **Players**
