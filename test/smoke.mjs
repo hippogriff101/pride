@@ -41,7 +41,7 @@ const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
 check('healthz', async () => { const r = await api('/healthz'); assert.equal(r.status, 200); assert.equal(r.json, 'ok'); });
-check('meta has a version', async () => { const r = await api('/api/meta'); assert.equal(r.status, 200); assert.ok(r.json.version); });
+check('meta has a version', async () => { const r = await api('/api/meta'); assert.equal(r.status, 200); assert.ok(r.json.version); assert.match(r.json.repo, /^https:\/\/github\.com\//); });
 check('quizzes list', async () => {
   const r = await api('/api/quizzes'); assert.equal(r.status, 200);
   assert.ok(r.json.quizzes.length >= 5); assert.ok(r.json.quizzes.find(q => q.id === 'type-all'));

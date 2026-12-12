@@ -107,7 +107,7 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
   </div>
 </main>
 
-<footer><div class="wrap meta">Pride flag quiz admin · <span id="ver">Version <code>…</code></span> · made by Freddie, built with Claude Opus 5.5</div></footer>
+<footer><div class="wrap meta">Pride flag quiz admin · <span id="ver">Version <code>…</code></span> · made by Freddie, built with Claude Opus 5.5 · <a href="https://github.com/hippogriff101/pride">GitHub</a></div></footer>
 <div class="ov" id="ov" role="dialog" aria-modal="true"><form class="sheet" id="banForm">
   <b id="banTitle">Ban player</b>
   <p class="muted" style="margin:6px 0 0">They'll be signed out, hidden from leaderboards and blocked from starting runs.</p>
@@ -187,7 +187,7 @@ async function refs() {
 }
 fetch('/api/meta').then(r => r.json()).then(m => {
   const v = document.getElementById('ver');
-  if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit <code title="${m.commit || ''}">${m.short}</code>${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
 const refresh = () => Promise.all([stats(), flags(), flagged(), refs(), users(), log()]);
