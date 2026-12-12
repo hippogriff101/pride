@@ -298,9 +298,9 @@ main{padding-bottom:64px}
 </div></div>
 <footer><div class="wrap">
   <div class="cols">
-    <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source soon.</div>
+    <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
     <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
-    <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
+    <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="https://github.com/hippogriff101/pride">Source on GitHub</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
   </div>
   <div class="meta"><span>© <span data-year>2026</span> Freddie · Made for the Hack Club community</span><span id="ver">Version <code>…</code></span></div>
 </div></footer>
@@ -717,7 +717,7 @@ addEventListener('hashchange', route);
   }
 fetch('/api/meta').then(r => r.json()).then(m => {
   const v = document.getElementById('ver');
-  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit <code title="${m.commit || ''}">${m.short}</code>${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
   if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${m.env.toUpperCase()}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });

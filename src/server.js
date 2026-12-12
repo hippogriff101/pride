@@ -17,6 +17,7 @@ const SECURE = BASE_URL.startsWith('https');
 const ADMIN_EMAILS = (env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
 const HCA = (env.HCA_URL || 'https://auth.hackclub.com').replace(/\/$/, '');
 const RUN_TTL_MS = 60 * 60 * 1000;
+const REPO = 'https://github.com/hippogriff101/pride';
 
 const db = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
 const q = (text, params) => db.query(text, params);
@@ -223,7 +224,7 @@ app.get('/auth/callback', c => finishLogin(c, 'hca'));
 app.get('/auth/:provider/callback', c => finishLogin(c, c.req.param('provider')));
 
 const APP_ENV = env.APP_ENV || 'production';
-app.get('/api/meta', c => c.json({ ...VERSION, env: APP_ENV, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev' }));
+app.get('/api/meta', c => c.json({ ...VERSION, env: APP_ENV, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev', repo: REPO, license: 'MIT' }));
 
 app.get('/api/auth/providers', c => c.json(Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }))));
 
