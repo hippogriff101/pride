@@ -646,6 +646,9 @@ app.get('/api/admin/log', async c => {
 });
 
 app.get('/healthz', c => c.text('ok'));
+// TEMPORARY: shows which address headers reach the app through the proxy. Only echoes the caller's own request.
+app.get('/api/debug/ip', c => c.json(Object.fromEntries(['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip', 'true-client-ip', 'x-forwarded-proto', 'x-forwarded-host', 'cf-ray', 'forwarded', 'x-envoy-external-address']
+  .map(h => [h, c.req.header(h) || null]).concat([['remote', c.env?.incoming?.socket?.remoteAddress || null]]))));
 app.get('/admin', serveStatic({ path: './public/admin.html' }));
 app.get('/privacy', serveStatic({ path: './public/privacy.html' }));
 app.use('/*', serveStatic({ root: './public' }));
