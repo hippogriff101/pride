@@ -25,7 +25,7 @@ Every quiz has its own leaderboard and speedrun board for each difficulty.
 
 ## Sign-in
 
-Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect, PKCE), and connect both to one account from **My scores**.
+Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect, PKCE), and connect both to one account from **My scores**. Connecting both pays a one-time **+25** bonus (the `link_bonus` flag switches this off).
 
 - Each sign-in method is stored in `identities` as provider plus the provider's stable ID (`sub`).
 - Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
@@ -78,6 +78,12 @@ The server owns the questions, the answers and the clock:
 ## Admin dashboard (`/admin`)
 
 It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+
+## Credits
+
+Made by [Freddie](https://freddieyershon.co.uk), built with Claude Opus 5.5. It will be open-sourced at some point. Contact: pride@yershon.dev.
+
+The footer shows the version (`package.json`) and the git commit the running build came from. The Docker build's first stage reads the commit from `.git` (`src/version.js`), and a local checkout reads it directly.
 
 ## Environment variables
 

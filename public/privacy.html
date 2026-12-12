@@ -23,7 +23,7 @@ li{margin:4px 0}
 <main>
   <p><a href="/">← Back to the quiz</a></p>
   <h1>Privacy</h1>
-  <p class="muted">The Pride flag quiz is a small, independent fan project. It isn't run by, or affiliated with, Hack Club Auth or boykisser.gg; it just lets you sign in with them.</p>
+  <p class="muted">The Pride flag quiz is a small, independent fan project made by <a href="https://freddieyershon.co.uk">Freddie</a> and built with Claude Opus 5.5. It isn't run by, or affiliated with, Hack Club Auth or boykisser.gg; it just lets you sign in with them.</p>
 
   <h2>What we keep</h2>
   <ul>
@@ -33,7 +33,7 @@ li{margin:4px 0}
     <li><b>From Hack Club Auth</b>: your email address and first name. These are never shown publicly. The email is only used to recognise quiz admins.</li>
     <li><b>From boykisser.gg</b>: only your account ID (<code>sub</code>). We don't store or show your boykisser.gg username, avatar, badges or anything else. boykisser.gg never shares email addresses.</li>
     <li><b>A short hash of your IP address</b> on each run, for rate limits and to spot one person playing as several accounts. We never store the raw IP.</li>
-    <li><b>Referrals</b>: who invited whom, and the bonus points that earned.</li>
+    <li><b>Bonus points</b>: who invited whom, and whether you've connected both sign-in methods.</li>
     <li><b>Cookies</b>: a sign-in cookie, a short-lived one during sign-in, an invite code if you came from an invite link, and one that counts daily visitors. No ads or tracking cookies.</li>
   </ul>
 
@@ -51,7 +51,9 @@ li{margin:4px 0}
   </ul>
 
   <h2>Contact</h2>
-  <p>Questions or deletion requests: freddie@hackclub.com.</p>
+  <p>Questions or deletion requests: <a href="mailto:pride@yershon.dev">pride@yershon.dev</a>.</p>
+  <p class="muted" style="margin-top:36px;font-size:14px">Last updated December 2026 · <span id="ver"></span></p>
 </main>
+<script>fetch('/api/meta').then(r => r.json()).then(m => { document.getElementById('ver').textContent = `v${m.version} (${m.short})`; }).catch(() => {});</script>
 </body>
 </html>

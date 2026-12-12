@@ -6,6 +6,7 @@ export const FLAG_DEFS = [
   { key: 'signups', def: 'on', group: 'Site', label: 'New sign-ups', desc: 'Let new Hack Club accounts join. Existing players can always sign in.' },
   { key: 'guest_play', def: 'on', group: 'Site', label: 'Guest play', desc: 'Let people play without signing in. Guest scores are never saved.' },
   { key: 'referrals', def: 'on', group: 'Site', label: 'Referrals', desc: 'Invite links and referral bonus points. Off: no new rewards; points already earned stay.' },
+  { key: 'link_bonus', def: 'on', group: 'Site', label: 'Bonus for connecting both sign-ins', desc: 'One-time bonus points for connecting Hack Club and boykisser.gg to the same account.' },
   { key: 'username_changes', def: 'on', group: 'Site', label: 'Username changes', desc: 'Let players change their username, once a week.' },
   { key: 'leaderboards', def: 'on', group: 'Leaderboards', label: 'Quiz leaderboards', desc: 'Best scores for each quiz.' },
   { key: 'speedruns', def: 'on', group: 'Leaderboards', label: 'Speedrun rankings', desc: '100%-only runs ranked by time.' },

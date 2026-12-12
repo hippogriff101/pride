@@ -38,6 +38,10 @@ export function practiceFor(points, score, repeatsToday, earnedToday) {
   return Math.max(0, Math.min(raw, PRACTICE.dailyCap - earnedToday));
 }
 
+// One-time bonus for connecting both Hack Club and boykisser.gg to one account.
+// Paid once per player, ever, so disconnecting and reconnecting earns nothing.
+export const LINK_BONUS = 25;
+
 // Referrals
 export const REFERRAL = {
   inviterPoints: 50,     // for the person who shared the link

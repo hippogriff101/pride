@@ -64,6 +64,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sheet{width:min(440px,100%);background:var(--card);border-radius:16px;padding:22px}
 .sheet input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:10px 0 14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer .meta{padding:14px 0 30px}footer code{font:12px ui-monospace,monospace;background:var(--card);padding:2px 6px;border-radius:6px;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -91,7 +92,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <p class="muted">Runs the anti-cheat check thought were too fast or too regular. They stay off the leaderboard until you approve them.</p>
     <div id="flagged" class="scroll"></div>
 
-    <h2 id="refH">Referrals</h2>
+    <h2 id="refH">Referrals and bonuses</h2>
     <p class="muted">Bonus points from invites. Ones where the new player shared a network with their inviter are held until you approve them.</p>
     <div id="refs" class="scroll"></div>
 
@@ -101,6 +102,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   </div>
 </main>
 
+<footer><div class="wrap meta">Pride flag quiz admin · <span id="ver">Version <code>…</code></span> · made by Freddie, built with Claude Opus 5.5</div></footer>
 <div class="ov" id="ov" role="dialog" aria-modal="true"><form class="sheet" id="banForm">
   <b id="banTitle">Ban player</b>
   <p class="muted" style="margin:6px 0 0">They'll be signed out, hidden from leaderboards and blocked from starting runs.</p>
@@ -171,12 +173,17 @@ async function flags() {
 async function refs() {
   const rows = await api('/api/admin/referrals');
   const held = rows.filter(r => r.status === 'held').length;
-  $('refH').textContent = `Referrals${held ? ` (${held} held)` : ''}`;
+  $('refH').textContent = `Referrals and bonuses${held ? ` (${held} held)` : ''}`;
   $('refs').innerHTML = rows.length ? `<table><thead><tr><th>Player</th><th>For</th><th class="n">Points</th><th>Status</th><th>When</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
-    <td>${esc(r.player)}</td><td>${r.reason === 'referral' ? `inviting ${esc(r.other)}` : `joining via ${esc(r.other)}`}</td><td class="n">${r.amount}</td>
+    <td>${esc(r.player)}</td><td>${r.reason === 'referral' ? `inviting ${esc(r.other)}` : r.reason === 'welcome' ? `joining via ${esc(r.other)}` : r.reason === 'link' ? 'connecting both sign-ins' : esc(r.reason)}</td><td class="n">${r.amount}</td>
     <td>${r.status === 'held' ? `<span class="tag bad">held</span><br><span class="muted">${esc(r.note || '')}</span>` : r.status === 'revoked' ? '<span class="tag">revoked</span>' : 'counted'}</td><td>${ago(r.created_at)}</td>
     <td><div class="acts">${r.status !== 'ok' ? `<button class="btn ok" data-bonus="${r.id}" data-a="approve">Approve</button>` : ''}${r.status !== 'revoked' ? `<button class="btn" data-bonus="${r.id}" data-a="revoke">Revoke</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No referrals yet.</div>';
 }
+fetch('/api/meta').then(r => r.json()).then(m => {
+  const v = document.getElementById('ver');
+  if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit <code title="${m.commit || ''}">${m.short}</code>${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+}).catch(() => {});
+document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
 const refresh = () => Promise.all([stats(), flags(), flagged(), refs(), users(), log()]);
 
 // confirm-in-place: the first click arms the button, the second does it

@@ -6,7 +6,9 @@ import pg from 'pg';
 import crypto from 'node:crypto';
 import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf } from './quiz.js';
 import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isState } from './flags.js';
-import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor } from './points.js';
+import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor, LINK_BONUS } from './points.js';
+import { loadVersion } from './version.js';
+const VERSION = loadVersion(process.cwd());
 import { SCHEMA } from './schema.js';
 
 const env = process.env;
@@ -142,6 +144,14 @@ function startLogin(c, key) {
 app.get('/auth/login', c => startLogin(c, 'hca'));
 app.get('/auth/:provider/login', c => startLogin(c, c.req.param('provider')));
 
+async function awardLinkBonus(userId, c) {
+  if (!flag(c, 'link_bonus')) return;
+  const n = await one('SELECT COUNT(DISTINCT provider)::int AS n FROM identities WHERE user_id = $1', [userId]);
+  if (n.n < Object.keys(PROVIDERS).length) return;
+  await q(`INSERT INTO bonus_points (user_id, amount, reason) SELECT $1, $2, 'link'
+    WHERE NOT EXISTS (SELECT 1 FROM bonus_points WHERE user_id = $1 AND reason = 'link')`, [userId, LINK_BONUS]);
+}
+
 async function finishLogin(c, key) {
   let saved = {};
   try { saved = JSON.parse(getCookie(c, 'oauth') || '{}'); } catch {}
@@ -163,6 +173,7 @@ async function finishLogin(c, key) {
       const has = await one('SELECT 1 AS x FROM identities WHERE user_id = $1 AND provider = $2', [u.id, key]);
       if (has) return c.redirect('/?link=already#me');
       await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
+      await awardLinkBonus(u.id, c);
       if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5 WHERE id = $1',
         [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email)]);
     }
@@ -194,6 +205,8 @@ async function finishLogin(c, key) {
 }
 app.get('/auth/callback', c => finishLogin(c, 'hca'));
 app.get('/auth/:provider/callback', c => finishLogin(c, c.req.param('provider')));
+
+app.get('/api/meta', c => c.json({ ...VERSION, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev' }));
 
 app.get('/api/auth/providers', c => c.json(Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }))));
 
@@ -249,7 +262,9 @@ app.get('/api/me', async c => {
   const pt = await one(`SELECT COALESCE(SUM(practice), 0)::int AS today FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [u.id]);
   const ids = (await q('SELECT provider, created_at FROM identities WHERE user_id = $1', [u.id])).rows;
   const identities = Object.entries(PROVIDERS).map(([key, p]) => ({ key, label: p.label, linked: ids.some(i => i.provider === key), available: providerOk(c, key) }));
-  return c.json({ flags, bests, referral, practiceToday: pt.today, identities, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
+  const lb = await one(`SELECT 1 AS x FROM bonus_points WHERE user_id = $1 AND reason = 'link'`, [u.id]);
+  const linkBonus = { amount: LINK_BONUS, earned: !!lb, on: !!flags.link_bonus };
+  return c.json({ flags, bests, referral, practiceToday: pt.today, identities, linkBonus, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
 });
 
@@ -660,4 +675,4 @@ await q(SCHEMA);
   if (old.length) console.log(`re-scored ${old.length} runs with points v${POINTS_VERSION}`);
 }
 const port = +(env.PORT || 3000);
-serve({ fetch: app.fetch, port }, () => console.log(`pride quiz on :${port}`));
+serve({ fetch: app.fetch, port }, () => console.log(`pride quiz v${VERSION.version} (${VERSION.short}) on :${port}`));
