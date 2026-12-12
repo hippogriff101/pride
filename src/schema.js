@@ -108,4 +108,9 @@ CREATE TABLE IF NOT EXISTS flags (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by int REFERENCES users(id) ON DELETE SET NULL
 );
+
+-- Daily challenge: the UTC day a run is that day's daily, and one go per player per day.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS daily_day date;
+CREATE UNIQUE INDEX IF NOT EXISTS runs_daily_once ON runs (user_id, daily_day) WHERE daily_day IS NOT NULL AND user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runs_daily_board ON runs (daily_day, status, flagged) WHERE daily_day IS NOT NULL;
 `;

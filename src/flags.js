@@ -23,6 +23,7 @@ export const FLAG_DEFS = [
   { key: 'quiz_type', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Type the name', desc: '' },
   { key: 'quiz_sprint', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Quick 10-flag sprint', desc: '' },
   { key: 'quiz_colour', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Colour builder', desc: '' },
+  { key: 'daily', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Daily challenge', desc: 'Ten flags, the same for everyone each day, one go each, with a shareable result and its own board.' },
   { key: 'difficulty_easy', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Easy mode', desc: 'Medium is always available.' },
   { key: 'difficulty_hard', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Hard mode', desc: '' },
   { key: 'anti_cheat', def: 'on', states: SWITCH, group: 'Safety', label: 'Hold suspicious runs', desc: 'Keep too-fast or robotic runs off the leaderboards until an admin reviews them. Off: every run counts straight away.' },
