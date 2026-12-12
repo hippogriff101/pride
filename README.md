@@ -35,6 +35,7 @@ The rest of this README covers how it works, for players who want the details an
 - **Type the name**: no choices, typo-tolerant, with common short names accepted (e.g. "enby", "ace", "mlm")
 - **Quick 10-flag sprint**: 10 random flags, built for speedruns
 - **Colour builder**: rebuild 10 flags stripe by stripe from a palette
+- **Daily challenge**: 10 name-the-flag questions, the same for everyone each day (see below)
 
 ## Difficulty
 
@@ -48,6 +49,18 @@ The rest of this README covers how it works, for players who want the details an
 | Points | ×0.5 | ×1 | ×2 |
 
 Every quiz has its own leaderboard and speedrun board for each difficulty.
+
+## Daily challenge
+
+Every UTC day there's one shared set of 10 name-the-flag questions (medium rules: 4 choices, 3 tries). Everyone gets the same flags and choices in the same order.
+
+- The day's flags come from an HMAC of the date (`DAILY_SECRET`), so they can't be worked out ahead from the public code. Answer tokens are still random for each run.
+- Signed-in players get **one go a day** (a unique index on `runs (user_id, daily_day)`). Opening it again while it's in progress resumes the same run with the clock still running, so leaving never buys a preview or time. Starting another quiz doesn't abandon it.
+- It has its own board for the day (first-try score, then time) and a streak of days in a row. It earns **no points** and is kept out of personal bests, the points leaderboard and re-scoring, so `src/points.js` is untouched.
+- The result can be copied or shared as text with an emoji grid (🟩 first try, 🟨 second, 🟧 third, 🟥 after the answer was shown) and a link back, which is the player's invite link when referrals are on.
+- Guests can play and share, but aren't on the board. Their result is kept in the browser only.
+- Anti-cheat applies as usual: flagged runs stay off the board until reviewed.
+- The `daily` flag (on / admins / off) controls it. API: `GET /api/daily`, `POST /api/daily`, `GET /api/leaderboard/daily?day=YYYY-MM-DD`.
 
 ## Sign-in
 
@@ -74,7 +87,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
@@ -156,6 +169,7 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
 | `ADMIN_EMAILS` | Comma-separated emails that become admins when they sign in |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
+| `DAILY_SECRET` | Optional but recommended in production. Seeds the daily challenge's flags so they can't be predicted. Falls back to `IP_SALT`, then a fixed default |
 
 ## Running locally
 

@@ -4,7 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import pg from 'pg';
 import crypto from 'node:crypto';
-import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf } from './quiz.js';
+import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf, DAILY, dailyNumber, newDailyState } from './quiz.js';
 import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isAllowed, flagWarnings } from './flags.js';
 import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor, LINK_BONUS } from './points.js';
 import { loadVersion } from './version.js';
@@ -18,6 +18,8 @@ const ADMIN_EMAILS = (env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => 
 const HCA = (env.HCA_URL || 'https://auth.hackclub.com').replace(/\/$/, '');
 const RUN_TTL_MS = 60 * 60 * 1000;
 const REPO = 'https://github.com/hippogriff101/pride';
+// Seeds the daily challenge's flags. Set DAILY_SECRET in production so nobody can work out tomorrow's daily.
+const DAILY_SECRET = env.DAILY_SECRET || env.IP_SALT || 'pride-daily';
 
 const db = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
 const q = (text, params) => db.query(text, params);
@@ -260,7 +262,7 @@ app.get('/api/me', async c => {
   const u = me(c), flags = c.get('flags');
   if (!u) return c.json({ user: null, flags });
   const bests = (await q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
-    WHERE user_id = $1 AND status = 'finished' AND NOT flagged ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id])).rows;
+    WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND daily_day IS NULL ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id])).rows;
   const nextChange = u.username_changed_at ? new Date(new Date(u.username_changed_at).getTime() + USERNAME_COOLDOWN_MS) : null;
   let code = u.referral_code;
   if (!code) {
@@ -359,7 +361,7 @@ app.get('/api/leaderboard/points', async c => {
   const rows = (await q(`
     WITH best AS (
       SELECT DISTINCT ON (r.user_id, r.quiz_id) r.user_id, r.quiz_id, r.points
-      FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL
+      FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL
       ORDER BY r.user_id, r.quiz_id, r.points DESC),
     quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
     practice AS (SELECT user_id, SUM(practice)::int AS pts FROM runs WHERE status = 'finished' AND NOT flagged AND user_id IS NOT NULL GROUP BY user_id),
@@ -370,6 +372,47 @@ app.get('/api/leaderboard/points', async c => {
     WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0)
     ORDER BY points DESC, quiz_points DESC LIMIT 50`)).rows;
   return c.json(rows);
+});
+
+// ---------- daily challenge ----------
+const DAY_MS = 86400e3;
+const dayMs = d => Date.parse(d + 'T00:00:00Z');
+const DAILY_BOARD = `FROM runs r JOIN users u ON u.id = r.user_id
+  WHERE r.daily_day = $1 AND r.status = 'finished' AND NOT r.flagged AND u.banned_at IS NULL AND u.username IS NOT NULL`;
+// Days in a row with a finished daily. Today not played yet doesn't break the streak until the day is over.
+async function dailyStreak(userId) {
+  const days = (await q(`SELECT daily_day::text AS d FROM runs WHERE user_id = $1 AND daily_day IS NOT NULL AND status = 'finished'
+    ORDER BY daily_day DESC LIMIT 400`, [userId])).rows.map(r => dayMs(r.d));
+  let want = dayMs(today()), n = 0;
+  if (days[0] !== want) want -= DAY_MS;
+  for (const d of days) { if (d !== want) break; n++; want -= DAY_MS; }
+  return n;
+}
+const dailyRank = async (day, score, duration, userId) => (await one(`SELECT COUNT(*)::int + 1 AS r ${DAILY_BOARD}
+  AND r.user_id <> $4 AND (r.score > $2 OR (r.score = $2 AND r.duration_ms < $3))`, [day, score, duration, userId])).r;
+const dailyResult = (st, durationMs, flagged) => ({ score: Math.round(100 * st.firstTry / st.qs.length), durationMs, firstTry: st.firstTry, total: st.qs.length,
+  grid: st.res, maxTries: st.maxTries, flagged });
+
+app.get('/api/leaderboard/daily', async c => {
+  if (!flag(c, 'leaderboards')) return c.json({ error: 'This leaderboard is switched off right now.' }, 403);
+  const asked = c.req.query('day'), day = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') && asked <= today() ? asked : today();
+  const limit = Math.min(50, Math.max(1, +c.req.query('limit') || 50));
+  const rows = (await q(`SELECT ${NAME} AS name, r.score, r.duration_ms ${DAILY_BOARD} ORDER BY r.score DESC, r.duration_ms ASC LIMIT $2`, [day, limit])).rows;
+  return c.json({ day, number: dailyNumber(day), rows });
+});
+
+app.get('/api/daily', async c => {
+  const u = me(c), day = today();
+  const out = { day, number: dailyNumber(day), count: DAILY.count, enabled: flag(c, 'daily'), nextAt: new Date(dayMs(day) + DAY_MS).toISOString(), played: null, active: false, streak: 0 };
+  if (!u) return c.json(out);
+  const r = await one(`SELECT status, state, started_at, duration_ms, flagged FROM runs WHERE user_id = $1 AND daily_day = $2`, [u.id, day]);
+  if (r?.status === 'active' && Date.now() - new Date(r.started_at) < RUN_TTL_MS) out.active = true;
+  else if (r?.status === 'finished') {
+    out.played = { status: 'finished', ...dailyResult(r.state, r.duration_ms, r.flagged) };
+    if (!r.flagged) out.played.rank = await dailyRank(day, out.played.score, r.duration_ms, u.id);
+  } else if (r) out.played = { status: r.status === 'removed' ? 'removed' : 'unfinished' };
+  out.streak = await dailyStreak(u.id);
+  return c.json(out);
 });
 
 app.get('/api/leaderboard/:quiz', async c => {
@@ -388,26 +431,59 @@ app.get('/api/leaderboard/:quiz', async c => {
 });
 
 // ---------- runs: the server owns the questions, the answers and the clock ----------
-app.post('/api/runs', async c => {
-  const u = me(c);
-  if (u?.banned_at) return c.json({ error: 'Your account is banned from the quiz.' + (u.ban_reason ? ' Reason: ' + u.ban_reason : '') }, 403);
-  const { quizId, difficulty } = await c.req.json().catch(() => ({}));
-  const quiz = quizById(quizId); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
-  const d = diffOf(difficulty);
+// Checks shared by every way of starting a run. Returns the response to send, or nothing if the run may start.
+function cantStart(c, u, flagKey) {
   if (flag(c, 'maintenance') && !u?.is_admin) return c.json({ error: 'The quiz is down for maintenance. Back soon!' }, 503);
   if (!u && !flag(c, 'guest_play')) return c.json({ error: 'Sign in with Hack Club to play.' }, 401);
   if (u && !u.username) return c.json({ error: 'Pick a username first.', needsUsername: true }, 403);
-  if (!flag(c, quiz.flag)) return c.json({ error: 'This quiz is switched off right now.' }, 403);
+  if (!flag(c, flagKey)) return c.json({ error: 'This quiz is switched off right now.' }, 403);
+}
+const banned = (c, u) => u?.banned_at ? c.json({ error: 'Your account is banned from the quiz.' + (u.ban_reason ? ' Reason: ' + u.ban_reason : '') }, 403) : null;
+const tooMany = (c, u) => limited('start:' + (u ? 'u' + u.id : guestKey(c)), u ? 60 : 30, 3600e3)
+  ? c.json({ error: 'That is a lot of runs. Take a breather and try again in a bit.' }, 429) : null;
+// A new run abandons the player's other active run, except a daily in progress, which can be resumed.
+const abandonActive = u => u && q(`UPDATE runs SET status = 'abandoned' WHERE user_id = $1 AND status = 'active' AND daily_day IS NULL`, [u.id]);
+
+app.post('/api/runs', async c => {
+  const u = me(c);
+  const b = banned(c, u); if (b) return b;
+  const { quizId, difficulty } = await c.req.json().catch(() => ({}));
+  const quiz = quizById(quizId); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
+  const d = diffOf(difficulty);
+  const no = cantStart(c, u, quiz.flag); if (no) return no;
   if (d.id !== 'medium' && !flag(c, 'difficulty_' + d.id)) return c.json({ error: `${d.label} mode is switched off right now.` }, 403);
-  const who = u ? 'u' + u.id : guestKey(c);
-  if (limited('start:' + who, u ? 60 : 30, 3600e3)) return c.json({ error: 'That is a lot of runs. Take a breather and try again in a bit.' }, 429);
-  if (u) await q(`UPDATE runs SET status = 'abandoned' WHERE user_id = $1 AND status = 'active'`, [u.id]);
+  const tm = tooMany(c, u); if (tm) return tm;
+  await abandonActive(u);
   const st = newRunState(quiz, d.id);
   st.shownAt = Date.now();
   const key = rid();
   const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [u?.id || null, quiz.id, d.id, key, st, ipHash(ipOf(c))]);
   return c.json({ runId: run.id, key, guest: !u, difficulty: d.id, maxTries: st.maxTries, ...publicStart(st), question: publicQuestion(st), index: 0 });
+});
+
+// Start today's daily, or pick up the one already in progress (its clock keeps running, so leaving
+// and coming back never buys time or a preview). Signed-in players get one go a day.
+app.post('/api/daily', async c => {
+  const u = me(c), day = today();
+  const b = banned(c, u); if (b) return b;
+  const no = cantStart(c, u, 'daily'); if (no) return no;
+  const payload = (run, st) => ({ runId: run.id, key: run.run_key, guest: !u, difficulty: st.diff, maxTries: st.maxTries, ...publicStart(st),
+    question: publicQuestion(st), index: st.i, firstTry: st.firstTry, elapsedMs: Date.now() - new Date(run.started_at), daily: { day, number: dailyNumber(day) } });
+  const played = () => c.json({ error: "You've already played today's daily. A new one starts at midnight UTC.", played: true }, 409);
+  if (u) {
+    const prev = await one(`SELECT id, run_key, state, status, started_at FROM runs WHERE user_id = $1 AND daily_day = $2`, [u.id, day]);
+    if (prev?.status === 'active' && Date.now() - new Date(prev.started_at) < RUN_TTL_MS) return c.json(payload(prev, prev.state));
+    if (prev) return played();
+  }
+  const tm = tooMany(c, u); if (tm) return tm;
+  await abandonActive(u);
+  const st = newDailyState(day, DAILY_SECRET);
+  st.shownAt = Date.now();
+  const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash, daily_day) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    ON CONFLICT DO NOTHING RETURNING id, run_key, started_at`, [u?.id || null, DAILY.id, st.diff, rid(), st, ipHash(ipOf(c)), day]);
+  if (!run) return played(); // a second tab got there first
+  return c.json(payload(run, st));
 });
 
 function judge(st) {
@@ -477,6 +553,7 @@ app.post('/api/runs/:id/answer', async c => {
     };
     if (ok) {
       if (st.tries === 0) st.firstTry++; else st.misses++;
+      if (st.res) st.res[st.i] = st.tries;
       resp.tries = st.tries;
       advance();
     } else {
@@ -495,10 +572,12 @@ app.post('/api/runs/:id/answer', async c => {
       const duration = now - new Date(run.started_at).getTime();
       const reasons = flag(c, 'anti_cheat') ? judge(st) : [];
       const score = Math.round(100 * st.firstTry / st.qs.length);
+      // The daily has its own board and earns no points, so it can't be farmed or skew the points table.
+      const isDaily = !!st.daily;
       const breakdown = pointsBreakdown(st, duration);
-      const points = run.user_id ? breakdown.total : 0;
+      const points = run.user_id && !isDaily ? breakdown.total : 0;
       let practice = 0, practiceLeft = null;
-      if (run.user_id) {
+      if (run.user_id && !isDaily) {
         const t = (await client.query(`SELECT
             COUNT(*) FILTER (WHERE quiz_id = $2 AND score >= $3)::int AS repeats,
             COALESCE(SUM(practice), 0)::int AS earned
@@ -509,9 +588,15 @@ app.post('/api/runs/:id/answer', async c => {
       await client.query(`UPDATE runs SET state = $2, status = 'finished', finished_at = now(), duration_ms = $3, score = $4, points = $5,
         flagged = $6, flag_reason = $7, points_v = $8, practice = $9 WHERE id = $1`, [run.id, st, duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION, practice]);
       await client.query('COMMIT');
-      let pb = null, rank = null, referral = null;
+      let pb = null, rank = null, referral = null, daily = null;
       if (run.user_id && !reasons.length) referral = await checkReferral(run.user_id, c.get('flags')).catch(e => { console.error('referral', e); return null; });
-      if (run.user_id && !reasons.length) {
+      if (isDaily) {
+        daily = { day: st.daily, number: dailyNumber(st.daily), grid: st.res, maxTries: st.maxTries };
+        if (run.user_id) {
+          daily.streak = await dailyStreak(run.user_id);
+          if (!reasons.length) daily.rank = await dailyRank(st.daily, score, duration, run.user_id);
+        }
+      } else if (run.user_id && !reasons.length) {
         pb = await one(`SELECT score, duration_ms FROM runs WHERE user_id = $1 AND quiz_id = $2 AND difficulty = $4 AND status = 'finished' AND NOT flagged AND id <> $3
           ORDER BY score DESC, duration_ms ASC LIMIT 1`, [run.user_id, run.quiz_id, run.id, run.difficulty]);
         // Rank by this player's best ever (this run or an earlier one) against everyone else's best.
@@ -521,9 +606,9 @@ app.post('/api/runs/:id/answer', async c => {
           WHERE b.score > $3 OR (b.score = $3 AND b.duration_ms < $4)`, [run.quiz_id, run.difficulty, bs, bd, run.user_id])).r;
       }
       resp.done = true;
-      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id ? breakdown : null, referral, practice, practiceLeft,
+      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id && !isDaily ? breakdown : null, referral, practice, practiceLeft,
         flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty,
-        previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank };
+        previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank, daily };
       return c.json(resp);
     }
     await client.query('UPDATE runs SET state = $2 WHERE id = $1', [run.id, st]);
@@ -675,10 +760,11 @@ setInterval(() => q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active
 await q(SCHEMA);
 // Re-score finished runs whenever the points formula changes.
 {
-  const stale = await one(`SELECT 1 AS x FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL LIMIT 1`, [POINTS_VERSION]);
+  // Daily runs never earn points, so they're left out.
+  const stale = await one(`SELECT 1 AS x FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL AND daily_day IS NULL LIMIT 1`, [POINTS_VERSION]);
   // Practice depends on earlier runs the same day, so re-score everything in order.
   const old = stale ? (await q(`SELECT id, user_id, quiz_id, score, flagged, state, duration_ms, finished_at FROM runs
-    WHERE status = 'finished' AND user_id IS NOT NULL ORDER BY finished_at`)).rows : [];
+    WHERE status = 'finished' AND user_id IS NOT NULL AND daily_day IS NULL ORDER BY finished_at`)).rows : [];
   const repeats = new Map(), earned = new Map();
   for (const r of old) {
     const points = pointsFor(r.state, r.duration_ms), day = r.finished_at.toISOString().slice(0, 10);
