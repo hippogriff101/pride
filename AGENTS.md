@@ -26,7 +26,8 @@ This is a live app with real players at pride.yershon.dev. Read `README.md` firs
 - When a feature adds or changes an API endpoint, add a check for it to `test/smoke.mjs`.
 - Schema changes are add-only (`src/schema.js` runs on every boot). Never drop or rename a column.
 - If you change the points formula in `src/points.js`, bump `POINTS_VERSION`.
-- Bump `version` in `package.json` for anything players will notice.
+- **Don't change `version`** in feature, fix or chore pull requests. The version changes once per release (see Releasing).
+- If you add or need an environment variable, add it to the README's table and say in the pull request which Orchard deployments need it.
 
 ## Environments
 
@@ -41,9 +42,22 @@ After merging into `staging`, wait until `https://staging.pride.yershon.dev/api/
 
 ## Releasing
 
-1. Make sure `version` in `package.json` was bumped on `staging` if players will notice the release (CI warns if not).
-2. When asked, open a `staging` → `main` pull request that lists what's in the release. Don't merge it.
-3. The human merges it with **"Create a merge commit"**. Then check that `https://pride.yershon.dev/api/meta` shows the new commit and `/healthz` returns 200.
+When the user says "release":
+
+1. List the pull requests merged into `staging` since the last release: `git log --oneline origin/main..origin/staging`.
+2. Pick the bump from their branch names. The highest one wins:
+
+   | Merged since the last release | Bump |
+   |---|---|
+   | Only `chore/*` | none (patch if players will see it) |
+   | Any `fix/*` | patch: 1.6.1 → 1.6.2 |
+   | Any `feature/*` | minor: 1.6.1 → 1.7.0 |
+   | Resets or breaks things for players (scores wiped, a points rework that reshuffles the board) | major, **only when the user says so** |
+
+3. Open a `chore/release-vX.Y.Z` pull request into `staging`. It sets `version` (`npm version X.Y.Z --no-git-tag-version`) and adds a section at the top of `CHANGELOG.md`, written for players first, then admins and developers. Merge it once CI passes, then check staging.
+4. List any new environment variables the release needs on production. Don't set production variables yourself. Ask the user.
+5. Open the `staging` → `main` pull request, with the changelog section as its description. Don't merge it.
+6. The human merges it with **"Create a merge commit"** and can create a GitHub Release tagged `vX.Y.Z` from the changelog. Then check that `https://pride.yershon.dev/api/meta` shows the new version and commit, and that `/healthz` returns 200.
 
 ## Outside contributions
 
