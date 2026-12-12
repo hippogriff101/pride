@@ -40,7 +40,13 @@ New players pick a username the first time they sign in: 3–20 letters, numbers
 
 ## Feature flags
 
-Flipper-style flags in `src/flags.js`, each set to **on**, **admins** (on only for admins, handy for testing) or **off** from the admin dashboard. The server enforces them, not just the UI.
+Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced by the server, not just the UI.
+
+- **Switches** (on / off) are for flags where "admins only" means nothing: maintenance mode (admins always get through), sign-ups, guest play (guests are never admins), username changes, referrals, the linking bonus and anti-cheat.
+- **Rollouts** (on / admins / off) can be tried by admins before players see them: each quiz type, easy and hard mode, the leaderboards, and boykisser.gg sign-in.
+- **Dependencies**: a flag that `requires` another is only on when that one is too. Speedrun rankings need quiz leaderboards, and the linking bonus needs boykisser.gg sign-in.
+- The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
+- A stored state a flag no longer allows falls back to that flag's default.
 
 Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
 
@@ -80,9 +86,35 @@ The server owns the questions, the answers and the clock:
 
 It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
 
+## Development workflow
+
+```
+feature/*, fix/*, chore/*  ──PR──▶  staging  ──PR (human review)──▶  main
+                                      │                                │
+                          staging.pride.yershon.dev          pride.yershon.dev
+                          (Orchard: Staging env + DB)   (Orchard: Production env + DB)
+```
+
+| Branch | What it is | Who merges into it |
+|---|---|---|
+| `feature/…`, `fix/…`, `chore/…` | One change each, branched from `staging` | Whoever is working on it |
+| `staging` | Everything waiting for the next release. Deploys to **staging.pride.yershon.dev** with its own database. | Via pull request. Claude may merge these once its tests pass. |
+| `main` | Production. Deploys to **pride.yershon.dev**. | Only via a `staging` → `main` pull request, reviewed and merged by a human |
+
+1. Branch from `staging` (`git switch -c feature/my-thing origin/staging`).
+2. Open a pull request into `staging`. It's merged once its checks and tests pass.
+3. Staging redeploys on its own. Try the change on staging.pride.yershon.dev. The yellow banner and the footer show which environment and commit you're on.
+4. When staging is good, open a **`staging` → `main`** pull request. A human reviews and merges it, and production redeploys.
+
+Staging has its own database, so test accounts and scores there never touch production. Sign-in on staging needs the staging callback URLs (`https://staging.pride.yershon.dev/auth/callback` and `/auth/boykisser/callback`) added to the Hack Club Auth and boykisser.gg apps, plus `HCA_CLIENT_SECRET`/`BK_CLIENT_SECRET` set on the staging deployment.
+
+Contributing from a fork? Open your pull request into `staging`. See `CONTRIBUTING.md`.
+
+AI coding agents working on the repo follow `AGENTS.md` (`CLAUDE.md` points Claude Code at it).
+
 ## Credits
 
-Made by [Freddie](https://freddieyershon.co.uk), built with Claude Opus 5.5. It will be open-sourced at some point. Contact: pride@yershon.dev.
+Made by [Freddie](https://freddieyershon.co.uk). Most of the code was written with **Claude Opus 5.5** (Anthropic's AI model), working from Freddie's direction and with Freddie reviewing what ships. Commits don't carry `Co-authored-by` trailers. This note is the record of how it was built. It will be open-sourced at some point. Contact: pride@yershon.dev.
 
 The footer shows the version (`package.json`) and the git commit the running build came from. The Docker build's first stage reads the commit from `.git` (`src/version.js`), and a local checkout reads it directly.
 
@@ -105,6 +137,23 @@ DATABASE_URL=postgres://... BASE_URL=http://localhost:3000 node src/server.js
 ```
 
 The schema is created on boot (`src/schema.js`).
+
+To run the API tests, point them at a throwaway Postgres database (they create tables and runs in it):
+
+```sh
+DATABASE_URL=postgres://.../pride_test npm test
+```
+
+They boot the server twice, to check the schema is safe to re-run, then check the pages, a full guest run and the anti-cheat guards.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request into `staging` or `main`:
+
+- **Syntax**: `node --check` on every source file.
+- **API tests**: `npm test` against a fresh Postgres.
+- **Docker build**: the same image Orchard builds.
+- **Repo rules**: only `staging` can go into `main`, schema changes are add-only, and warnings if `src/points.js` changed without a `POINTS_VERSION` bump or a release doesn't bump `package.json`.
 
 ## Adding flags
 

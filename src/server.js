@@ -5,7 +5,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import pg from 'pg';
 import crypto from 'node:crypto';
 import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf } from './quiz.js';
-import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isState } from './flags.js';
+import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isAllowed, flagWarnings } from './flags.js';
 import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor, LINK_BONUS } from './points.js';
 import { loadVersion } from './version.js';
 const VERSION = loadVersion(process.cwd());
@@ -222,7 +222,8 @@ async function finishLogin(c, key) {
 app.get('/auth/callback', c => finishLogin(c, 'hca'));
 app.get('/auth/:provider/callback', c => finishLogin(c, c.req.param('provider')));
 
-app.get('/api/meta', c => c.json({ ...VERSION, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev' }));
+const APP_ENV = env.APP_ENV || 'production';
+app.get('/api/meta', c => c.json({ ...VERSION, env: APP_ENV, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev' }));
 
 app.get('/api/auth/providers', c => c.json(Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }))));
 
@@ -620,12 +621,13 @@ app.post('/api/admin/runs/:id/:action', async c => {
 app.get('/api/admin/flags', async c => {
   const r = needAdmin(c); if (r) return r;
   const states = await loadFlags(q);
-  return c.json(FLAG_DEFS.map(f => ({ ...f, state: states[f.key] })));
+  return c.json({ flags: FLAG_DEFS.map(f => ({ ...f, state: states[f.key] })), warnings: flagWarnings(states) });
 });
 app.post('/api/admin/flags/:key', async c => {
   const r = needAdmin(c); if (r) return r;
   const key = c.req.param('key'), { state } = await c.req.json().catch(() => ({}));
-  if (!FLAG_DEFS.some(f => f.key === key) || !isState(state)) return c.json({ error: 'Unknown flag or state' }, 400);
+  if (!FLAG_DEFS.some(f => f.key === key)) return c.json({ error: 'Unknown flag' }, 400);
+  if (!isAllowed(key, state)) return c.json({ error: `That flag can't be set to "${state}".` }, 400);
   await q(`INSERT INTO flags (key, state, updated_by) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET state = $2, updated_by = $3, updated_at = now()`, [key, state, me(c).id]);
   clearFlagCache();
   await audit(me(c).id, 'flag', null, `${key} → ${state}`);

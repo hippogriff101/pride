@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node test/smoke.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -13,5 +14,5 @@
     "hono": "^4.13.24",
     "pg": "^8.23.1"
   },
-  "version": "1.5.0"
+  "version": "1.6.0"
 }
