@@ -67,12 +67,16 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ "$BASE" = "main" ] && [ "$HEAD" != "staging" ]; then
-            echo "::error::Only staging can be merged into main. Point this pull request at staging."
+          # A fork's branch can be called "staging" too, so check where it comes from as well as its name.
+          if [ "$BASE" = "main" ] && { [ "$HEAD" != "staging" ] || [ "$HEAD_REPO" != "$REPO" ]; }; then
+            echo "::error::Only this repo's staging branch can be merged into main. Point this pull request at staging (see CONTRIBUTING.md)."
             exit 1
           fi
-          if [ "$BASE" = "staging" ] && ! echo "$HEAD" | grep -qE '^(feature|fix|chore)/'; then
+          # Contributors from forks can name their branches however they like.
+          if [ "$BASE" = "staging" ] && [ "$HEAD_REPO" = "$REPO" ] && ! echo "$HEAD" | grep -qE '^(feature|fix|chore)/'; then
             echo "::warning::Branches into staging should be named feature/…, fix/… or chore/…"
           fi
       - name: Schema changes are add-only
