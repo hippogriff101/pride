@@ -232,6 +232,8 @@ main{padding-bottom:64px}
   .idrow .ok{color:var(--ok1);font-weight:500}
   .provs{display:flex;flex-direction:column;gap:10px;margin-top:16px}
   .provs a{min-height:54px;font-size:17px}
+  .envbar{background:#ffd400;color:#1d1230;font-weight:700;text-align:center;font-size:14px;padding:8px 12px;border-bottom:3px dashed #1d1230}
+  .envbar a{color:#1d1230}
   footer{margin-top:40px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
   footer .cols{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:24px;padding:28px 0 18px}
   footer b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
@@ -715,7 +717,8 @@ addEventListener('hashchange', route);
   }
 fetch('/api/meta').then(r => r.json()).then(m => {
   const v = document.getElementById('ver');
-  if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit <code title="${m.commit || ''}">${m.short}</code>${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit <code title="${m.commit || ''}">${m.short}</code>${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${m.env.toUpperCase()}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
   const [qz, pv] = await Promise.all([api('/api/quizzes'), api('/api/auth/providers').catch(() => []), loadMe().catch(() => {})]);

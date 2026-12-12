@@ -86,9 +86,33 @@ The server owns the questions, the answers and the clock:
 
 It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
 
+## Development workflow
+
+```
+feature/*, fix/*, chore/*  ──PR──▶  staging  ──PR (human review)──▶  main
+                                      │                                │
+                          staging.pride.yershon.dev          pride.yershon.dev
+                          (Orchard: Staging env + DB)   (Orchard: Production env + DB)
+```
+
+| Branch | What it is | Who merges into it |
+|---|---|---|
+| `feature/…`, `fix/…`, `chore/…` | One change each, branched from `staging` | Whoever is working on it |
+| `staging` | Everything waiting for the next release. Deploys to **staging.pride.yershon.dev** with its own database. | Via pull request. Claude may merge these once its tests pass. |
+| `main` | Production. Deploys to **pride.yershon.dev**. | Only via a `staging` → `main` pull request, reviewed and merged by a human |
+
+1. Branch from `staging` (`git switch -c feature/my-thing origin/staging`).
+2. Open a pull request into `staging`. It's merged once its checks and tests pass.
+3. Staging redeploys on its own. Try the change on staging.pride.yershon.dev. The yellow banner and the footer show which environment and commit you're on.
+4. When staging is good, open a **`staging` → `main`** pull request. A human reviews and merges it, and production redeploys.
+
+Staging has its own database, so test accounts and scores there never touch production. Sign-in on staging needs the staging callback URLs (`https://staging.pride.yershon.dev/auth/callback` and `/auth/boykisser/callback`) added to the Hack Club Auth and boykisser.gg apps, plus `HCA_CLIENT_SECRET`/`BK_CLIENT_SECRET` set on the staging deployment.
+
+AI assistants working on the repo follow `CLAUDE.md`.
+
 ## Credits
 
-Made by [Freddie](https://freddieyershon.co.uk), built with Claude Opus 5.5. It will be open-sourced at some point. Contact: pride@yershon.dev.
+Made by [Freddie](https://freddieyershon.co.uk). Most of the code was written with **Claude Opus 5.5** (Anthropic's AI model), working from Freddie's direction and with Freddie reviewing what ships. Commits don't carry `Co-authored-by` trailers. This note is the record of how it was built. It will be open-sourced at some point. Contact: pride@yershon.dev.
 
 The footer shows the version (`package.json`) and the git commit the running build came from. The Docker build's first stage reads the commit from `.git` (`src/version.js`), and a local checkout reads it directly.
 
