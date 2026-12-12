@@ -54,7 +54,7 @@ export const QUIZZES = [
 export const DIFFS = {
   easy: { id: 'easy', label: 'Easy', blurb: 'The best-known flags, three choices, a hint when typing, and forgiving spelling.', opts: 3, tries: 2, mult: 0.5, palette: 2, common: true, colourCount: 6 },
   medium: { id: 'medium', label: 'Medium', blurb: 'Every flag in the set, four choices, three tries each.', opts: 4, tries: 3, mult: 1, palette: 6, colourCount: 10 },
-  hard: { id: 'hard', label: 'Hard', blurb: 'Six choices, one try only, exact spelling, and decoy shades in the colour builder.', opts: 6, tries: 1, mult: 1.5, palette: 10, near: true, colourCount: 12 },
+  hard: { id: 'hard', label: 'Hard', blurb: 'Six choices, one try only, exact spelling, and decoy shades in the colour builder.', opts: 6, tries: 1, mult: 2, palette: 10, near: true, colourCount: 12 },
 };
 export const diffOf = id => DIFFS[id] || DIFFS.medium;
 

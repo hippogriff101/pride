@@ -71,6 +71,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username)
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS difficulty text NOT NULL DEFAULT 'medium';
 CREATE INDEX IF NOT EXISTS runs_board_diff ON runs (quiz_id, difficulty, status, flagged);
 
+-- Referrals and bonus points; points_v lets old runs be re-scored when the formula changes.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS points_v int NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by int REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS users_referral_code ON users (referral_code);
+CREATE TABLE IF NOT EXISTS bonus_points (
+  id bigserial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount int NOT NULL,
+  reason text NOT NULL,
+  ref_user_id int REFERENCES users(id) ON DELETE SET NULL,
+  status text NOT NULL DEFAULT 'ok',
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bonus_user ON bonus_points (user_id, status);
+
 CREATE TABLE IF NOT EXISTS flags (
   key text PRIMARY KEY,
   state text NOT NULL,

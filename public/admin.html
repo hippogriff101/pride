@@ -91,6 +91,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <p class="muted">Runs the anti-cheat check thought were too fast or too regular. They stay off the leaderboard until you approve them.</p>
     <div id="flagged" class="scroll"></div>
 
+    <h2 id="refH">Referrals</h2>
+    <p class="muted">Bonus points from invites. Ones where the new player shared a network with their inviter are held until you approve them.</p>
+    <div id="refs" class="scroll"></div>
+
     <h2>Players</h2>
     <input class="search" id="search" placeholder="Search username, name or email" aria-label="Search players">
     <div id="users" class="scroll"></div>
@@ -164,7 +168,16 @@ async function flags() {
   $('flags').innerHTML = `<div class="fgroups">${groups.map(g => `<div class="fgroup"><h3>${esc(g)}</h3>${rows.filter(f => f.group === g).map(f => `<div class="frow"><div><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</div>
     <div class="tri" role="group" aria-label="${esc(f.label)}">${['on', 'admins', 'off'].map(st => `<button data-flag="${esc(f.key)}" data-s="${st}" aria-pressed="${f.state === st}">${st === 'admins' ? 'Admins' : st === 'on' ? 'On' : 'Off'}</button>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>`;
 }
-const refresh = () => Promise.all([stats(), flags(), flagged(), users(), log()]);
+async function refs() {
+  const rows = await api('/api/admin/referrals');
+  const held = rows.filter(r => r.status === 'held').length;
+  $('refH').textContent = `Referrals${held ? ` (${held} held)` : ''}`;
+  $('refs').innerHTML = rows.length ? `<table><thead><tr><th>Player</th><th>For</th><th class="n">Points</th><th>Status</th><th>When</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
+    <td>${esc(r.player)}</td><td>${r.reason === 'referral' ? `inviting ${esc(r.other)}` : `joining via ${esc(r.other)}`}</td><td class="n">${r.amount}</td>
+    <td>${r.status === 'held' ? `<span class="tag bad">held</span><br><span class="muted">${esc(r.note || '')}</span>` : r.status === 'revoked' ? '<span class="tag">revoked</span>' : 'counted'}</td><td>${ago(r.created_at)}</td>
+    <td><div class="acts">${r.status !== 'ok' ? `<button class="btn ok" data-bonus="${r.id}" data-a="approve">Approve</button>` : ''}${r.status !== 'revoked' ? `<button class="btn" data-bonus="${r.id}" data-a="revoke">Revoke</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No referrals yet.</div>';
+}
+const refresh = () => Promise.all([stats(), flags(), flagged(), refs(), users(), log()]);
 
 // confirm-in-place: the first click arms the button, the second does it
 let banTarget = null;
@@ -178,7 +191,8 @@ document.addEventListener('click', async e => {
   if (b.dataset.ban) { banTarget = b.dataset; $('banTitle').textContent = `Ban ${b.dataset.name}`; $('banReason').value = ''; $('ov').classList.add('on'); $('banReason').focus(); return; }
   if (b.dataset.confirm && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; }, 4000); return; }
   try {
-    if (b.dataset.run) await api(`/api/admin/runs/${b.dataset.run}/${b.dataset.a}`, {});
+    if (b.dataset.bonus) await api(`/api/admin/bonus/${b.dataset.bonus}/${b.dataset.a}`, {});
+    else if (b.dataset.run) await api(`/api/admin/runs/${b.dataset.run}/${b.dataset.a}`, {});
     else if (b.dataset.u) await api(`/api/admin/users/${b.dataset.u}/${b.dataset.a}`, {});
     else return;
     refresh();

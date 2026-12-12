@@ -19,7 +19,7 @@ A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth sign-in, userna
 | Tries before the answer shows | 2 | 3 | 1 |
 | Typing | Hint + forgiving spelling | Small typos OK | Exact names and aliases only |
 | Colour builder | 6 flags, 2 decoy colours | 10 flags, 6 decoys | 12 flags, 10 near-identical decoy shades |
-| Points | ×0.5 | ×1 | ×1.5 |
+| Points | ×0.5 | ×1 | ×2 |
 
 Every quiz has its own leaderboard and speedrun board for each difficulty.
 
@@ -31,13 +31,27 @@ New players pick a username the first time they sign in: 3–20 letters, numbers
 
 Flipper-style flags in `src/flags.js`, each set to **on**, **admins** (on only for admins, handy for testing) or **off** from the admin dashboard. The server enforces them, not just the UI.
 
-Site: maintenance mode, new sign-ups, guest play, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, easy mode, hard mode. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
-- **Score** is the percentage of flags you got right first time. Time is measured by the server, from start to the last answer.
-- **Points** for a run are 10 per first-try flag plus a speed bonus of up to the same again, times the difficulty multiplier. The points leaderboard adds up each player's *best* run per quiz (across difficulties), so replaying doesn't farm points.
+- **Score** is the percentage of flags you got right first time. The server measures the time, from start to your last answer.
+- **Points** are worked out in `src/points.js`:
+  - A quiz is worth `20 × √flags`, times 1.5 for typing and the colour builder, times the difficulty multiplier (easy ×0.5, medium ×1, hard ×2). Bigger quizzes are worth more, but not in proportion to their size.
+  - Accuracy is squared: 100% earns the full worth and 70% earns about half, so mastery counts far more than guessing.
+  - A speed bonus of up to +25% is paid only at 90%+ accuracy, based on time per flag against par (find 3s, name 2.5s, type 6s, colour 10s).
+  - Only your best run on each quiz counts towards the points leaderboard, so replays don't stack.
+  - If you change the formula, bump `POINTS_VERSION` and every finished run is re-scored on the next boot.
 - **Speedruns** rank only 100% runs, by time.
+
+## Referrals
+
+Every player gets an invite link (`/?ref=CODE`). Someone who signs up through it is linked to the player who invited them. Once the new player has finished 3 counted (not flagged) runs, the inviter gets **+50** bonus points and the new player gets **+25**.
+
+- An inviter earns from up to 10 friends. Friends after that still get their +25.
+- If the new player has played from the same network as their inviter, both bonuses are **held** for an admin to approve or revoke in the dashboard.
+- Bonuses linked to a banned player stop counting.
+- The `referrals` flag switches off new rewards. Points already earned stay.
 
 ## Anti-cheat
 

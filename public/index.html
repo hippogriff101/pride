@@ -97,7 +97,7 @@ main{padding-bottom:64px}
   </style>
   <section id="v-home" hidden>
     <div class="hero">
-      <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score. Finish fast for bonus points. Your best run on each quiz counts towards the points leaderboard.</p></div>
+      <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score, and finish fast for a speed bonus. Your best run on each quiz counts towards the points leaderboard.</p></div>
       <div class="diffbox"><div class="seg" id="homeDiff" role="group" aria-label="Difficulty"></div><small id="homeDiffBlurb"></small></div>
     </div>
     <div id="groups"></div>
@@ -219,6 +219,14 @@ main{padding-bottom:64px}
   .uform input{font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);flex:1 1 220px}
   .ucheck{min-height:24px;margin:6px 0 0;font-size:14px}
   .ucheck.ok{color:var(--ok1)}.ucheck.no{color:var(--bad)}
+  .invite h2{margin:0 0 6px}
+  .linkrow{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+  .linkrow input{flex:1 1 260px;font-size:15px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-family:ui-monospace,monospace}
+  .istats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+  .istats div{background:var(--soft);border-radius:12px;padding:10px 12px}
+  .istats span{display:block;font-size:13px;color:var(--mute)}.istats b{font-size:22px;font-variant-numeric:tabular-nums}
+  .brk{display:grid;grid-template-columns:1fr auto;gap:2px 16px;margin:10px 0;padding:12px 14px;background:var(--soft);border-radius:12px;font-variant-numeric:tabular-nums}
+  .brk span{color:var(--mute)}.brk b{text-align:right}
   </style>
   <section id="v-me" hidden>
     <h1>My scores</h1>
@@ -232,6 +240,7 @@ main{padding-bottom:64px}
       <p class="ucheck" id="mCheck"></p>
       <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -. You can change it once a week.</p>
     </form>
+    <div class="panel invite" id="mInvite" hidden style="margin-top:12px"></div>
     <h2>Personal bests</h2>
     <div id="mBest"></div>
     <h2>Recent runs</h2>
@@ -282,18 +291,18 @@ const HOW = {
   type: ['A flag appears with no choices.', 'Type its name. Common short names work too, like "enby" or "ace".', 'Stuck? Skip it.'],
   colour: ['You get a flag name and empty stripes.', 'Click colours to fill the stripes from top to bottom, then press Check.', 'Click a stripe to change it.'],
 };
-let ME = null, FLAGS = {}, BESTS = {}, QUIZZES = [], DIFFS = [];
+let ME = null, FLAGS = {}, BESTS = {}, QUIZZES = [], DIFFS = [], REF = null, INVITER = null;
 let DIFF = store.get('pfq-diff') || 'medium';
 const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
 const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
 async function loadMe() {
   const j = await api('/api/me');
-  ME = j.user; FLAGS = j.flags || {};
+  ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null;
   BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
     ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
-    : `<a class="btn pri" href="/auth/login">Sign in<span class="long">&nbsp;with Hack Club</span></a>`;
+    : `<a class="btn pri" href="/auth/login" style="gap:0">Sign in<span class="long">&nbsp;with Hack Club</span></a>`;
   $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin;
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
   const notes = [];
@@ -301,6 +310,7 @@ async function loadMe() {
   if (why) { notes.push(`<p class="notice bad">${esc(why)}</p>`); history.replaceState(null, '', location.pathname + location.hash); }
   if (FLAGS.maintenance && !ME?.admin) notes.push(`<p class="notice warn">The quiz is down for maintenance, so runs can't start right now. Leaderboards still work.</p>`);
   if (ME?.banned) notes.push(`<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`);
+  else if (!ME && INVITER) notes.push(`<p class="notice"><b>${esc(INVITER.inviter)}</b> invited you! <a href="/auth/login">Sign in with Hack Club</a>, finish ${INVITER.qualifyRuns} runs, and you'll both get bonus points (${INVITER.joinerPoints} for you).</p>`);
   else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="/auth/login">Sign in with Hack Club</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="/auth/login">Sign in with Hack Club</a> to play.</p>`);
   $('banner').innerHTML = notes.join('');
   const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.href = '/'; };
@@ -503,7 +513,9 @@ function finish(res) {
   let extra;
   if (res.guest) extra = `<p>Guest run, so it wasn't saved. <a href="/auth/login">Sign in with Hack Club</a> to keep your scores.</p>`;
   else if (res.flagged) extra = `<p>This run was unusually fast, so it's waiting for a quick check before it shows on the leaderboard.</p>`;
-  else extra = `<p><b style="color:var(--ink)">${res.points} points</b>${res.rank ? ` · #${res.rank} on ${esc(diffLabel(res.difficulty).toLowerCase())}` : ''}</p>` + (pb ? `<p>${better ? 'New personal best!' : `Your best is ${pb.score}% in ${fmt(pb.durationMs)}.`}</p>` : '<p>First run on this quiz and difficulty. Nice.</p>');
+  else extra = (res.breakdown ? `<div class="brk"><span>Accuracy</span><b>${res.breakdown.accuracy}</b><span>Speed bonus${res.breakdown.speed ? '' : ' (needs 90%+)'}</span><b>${res.breakdown.speed}</b><span>Out of a possible</span><b>${res.breakdown.max}</b></div>` : '')
+    + (res.referral ? `<p class="notice" style="margin:8px 0">${res.referral.status === 'ok' ? `Referral unlocked! You got ${res.referral.points} bonus points, and so did the friend who invited you.` : `Referral unlocked! Your ${res.referral.points} bonus points are waiting for a quick check.`}</p>` : '')
+    + `<p><b style="color:var(--ink)">${res.points} points</b>${res.rank ? ` · #${res.rank} on ${esc(diffLabel(res.difficulty).toLowerCase())}` : ''}</p>` + (pb ? `<p>${better ? 'New personal best!' : `Your best is ${pb.score}% in ${fmt(pb.durationMs)}.`}</p>` : '<p>First run on this quiz and difficulty. Nice.</p>');
   const up = res.difficulty === 'easy' ? 'medium' : res.difficulty === 'medium' ? 'hard' : null;
   const harder = res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
   $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2><div style="margin-top:6px">${diffPill(res.difficulty)}</div><div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}
@@ -534,8 +546,14 @@ async function renderBoards(quizId, diff) {
   try {
     if (bTab === 'points') {
       const rows = await api('/api/leaderboard/points');
-      $('bOut').innerHTML = rows.length ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Points</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.points.toLocaleString()}</td></tr>`).join('')}</tbody></table>
-        <p class="muted">Points add up your best run on every quiz: 10 per first-try flag plus up to the same again for speed, then ×0.5 on easy and ×1.5 on hard.</p>` : '<div class="empty">No scores yet. Be the first!</div>';
+      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Quiz points</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
+        <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">How points work</summary><ul class="muted">
+          <li>Only your best run on each quiz counts, so replaying the same quiz won't stack points.</li>
+          <li>Accuracy is squared: a perfect run gets full marks, 70% gets about half.</li>
+          <li>Bigger quizzes are worth more, and typing and the colour builder are worth 1.5×.</li>
+          <li>Finish fast for up to +25%, but only if you got 90% or more right.</li>
+          <li>Easy ×0.5, medium ×1, hard ×2.</li>
+          <li>Bonus points come from inviting friends.</li></ul></details>` : '<div class="empty">No scores yet. Be the first!</div>';
     } else {
       const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}?difficulty=${bDiff}${bKind === 'speed' ? '&speedrun=1' : ''}`);
       $('bOut').innerHTML = rows.length ? boardTable(rows) : `<div class="empty">${bKind === 'speed' ? 'No perfect runs yet. Get every flag first time to set a speedrun.' : 'No scores yet. Be the first!'}</div>`;
@@ -575,6 +593,7 @@ async function renderMe() {
   $('mForm').hidden = true;
   $('mEdit').disabled = !ME.canChangeUsername;
   $('mEdit').textContent = ME.canChangeUsername ? 'Change username' : FLAGS.username_changes ? `You can change it again on ${new Date(ME.nextUsernameChange).toLocaleDateString()}` : 'Username changes are off';
+  renderInvite();
   const played = QUIZZES.filter(q => DIFFS.some(d => BESTS[q.id + ':' + d.id]));
   $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
   try {
@@ -582,6 +601,23 @@ async function renderMe() {
     const title = id => QUIZZES.find(q => q.id === id)?.title || id;
     $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
   } catch (e) { $('mRuns').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function renderInvite() {
+  const box = $('mInvite');
+  box.hidden = !(FLAGS.referrals && REF?.link);
+  if (box.hidden) return;
+  box.innerHTML = `<h2>Invite friends</h2>
+    <p class="muted" style="margin:0">Share your link. When a friend signs up and finishes ${REF.qualifyRuns} runs, you get <b>${REF.inviterPoints}</b> bonus points and they get <b>${REF.joinerPoints}</b>. You can earn from up to ${REF.maxRewarded} friends.</p>
+    <div class="linkrow"><input id="iLink" readonly value="${esc(REF.link)}" aria-label="Your invite link"><button class="btn pri" id="iCopy">Copy link</button></div>
+    <div class="istats"><div><span>Friends joined</span><b>${REF.joined}</b></div><div><span>Finished ${REF.qualifyRuns} runs</span><b>${REF.qualified}</b></div><div><span>Bonus points</span><b>${REF.bonus}</b></div>${REF.held ? `<div><span>Waiting for review</span><b>${REF.held}</b></div>` : ''}</div>
+    ${REF.invitedBy ? `<p class="muted" style="margin:12px 0 0">You were invited by <b>${esc(REF.invitedBy)}</b>. ${REF.rewarded ? 'Your welcome bonus is unlocked.' : `Finish ${REF.qualifyRuns} runs to unlock your welcome bonus.`}</p>` : ''}`;
+  $('iLink').onclick = () => $('iLink').select();
+  $('iCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(REF.link); $('iCopy').textContent = 'Copied!'; }
+    catch { $('iLink').select(); $('iCopy').textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { $('iCopy').textContent = 'Copy link'; }, 2000);
+  };
 }
 
 // ---------- ROUTER ----------
@@ -605,6 +641,12 @@ function route() {
 }
 addEventListener('hashchange', route);
 (async () => {
+  const refCode = new URLSearchParams(location.search).get('ref');
+  if (refCode) {
+    INVITER = await api('/api/ref/' + encodeURIComponent(refCode)).catch(() => null);
+    if (!INVITER?.inviter) INVITER = null;
+    const u = new URL(location.href); u.searchParams.delete('ref'); history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
   const [qz] = await Promise.all([api('/api/quizzes'), loadMe().catch(() => {})]);
   QUIZZES = qz.quizzes; DIFFS = qz.difficulties;
   route();

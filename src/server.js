@@ -6,6 +6,7 @@ import pg from 'pg';
 import crypto from 'node:crypto';
 import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf } from './quiz.js';
 import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isState } from './flags.js';
+import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL } from './points.js';
 import { SCHEMA } from './schema.js';
 
 const env = process.env;
@@ -71,6 +72,8 @@ app.use('/', async (c, next) => {
   const fresh = getCookie(c, 'vd') !== today();
   q(`INSERT INTO visits (day, views, uniques) VALUES ($1, 1, $2) ON CONFLICT (day) DO UPDATE SET views = visits.views + 1, uniques = visits.uniques + $2`, [today(), fresh ? 1 : 0]).catch(() => {});
   if (fresh) setCookie(c, 'vd', today(), { path: '/', maxAge: 86400 * 2, sameSite: 'Lax', secure: SECURE });
+  const ref = c.req.query('ref');
+  if (ref && /^[a-z0-9]{6,12}$/i.test(ref) && !me(c)) setCookie(c, 'ref', ref, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
   await next();
 });
 
@@ -112,6 +115,12 @@ app.get('/auth/callback', async c => {
     ON CONFLICT (hca_id) DO UPDATE SET slack_id = EXCLUDED.slack_id, email = EXCLUDED.email, first_name = EXCLUDED.first_name,
       display_name = EXCLUDED.display_name, is_admin = users.is_admin OR EXCLUDED.is_admin, last_seen = now()
     RETURNING *`, [id.id, id.slack_id || null, email, id.first_name || null, (id.first_name || 'Player').slice(0, 40), ADMIN_EMAILS.includes(email)]);
+  const refCode = getCookie(c, 'ref');
+  if (!existing && refCode) {
+    const inviter = await one('SELECT id, hca_id FROM users WHERE referral_code = $1', [refCode]);
+    if (inviter && inviter.id !== u.id && inviter.hca_id !== u.hca_id) await q('UPDATE users SET referred_by = $2 WHERE id = $1 AND referred_by IS NULL', [u.id, inviter.id]);
+  }
+  if (refCode) deleteCookie(c, 'ref', { path: '/' });
   const sid = rid();
   await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '30 days')`, [sid, u.id]);
   await q(`INSERT INTO events (user_id, kind) VALUES ($1, 'login')`, [u.id]);
@@ -133,8 +142,28 @@ app.get('/api/me', async c => {
   const bests = (await q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
     WHERE user_id = $1 AND status = 'finished' AND NOT flagged ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id])).rows;
   const nextChange = u.username_changed_at ? new Date(new Date(u.username_changed_at).getTime() + USERNAME_COOLDOWN_MS) : null;
-  return c.json({ flags, bests, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
+  let code = u.referral_code;
+  if (!code) {
+    for (let i = 0; i < 5 && !code; i++) {
+      const c8 = crypto.randomBytes(6).toString('base64url').replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
+      if (c8.length === 8) code = (await one('UPDATE users SET referral_code = $2 WHERE id = $1 AND referral_code IS NULL RETURNING referral_code', [u.id, c8]).catch(() => null))?.referral_code;
+    }
+  }
+  const ref = await one(`SELECT
+      (SELECT COUNT(*)::int FROM users WHERE referred_by = $1) AS joined,
+      (SELECT COUNT(*)::int FROM users WHERE referred_by = $1 AND referral_rewarded) AS qualified,
+      (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'ok') AS bonus,
+      (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'held') AS held,
+      (SELECT username FROM users WHERE id = $2) AS invited_by`, [u.id, u.referred_by]);
+  const referral = { code, link: code ? `${BASE_URL}/?ref=${code}` : null, joined: ref.joined, qualified: ref.qualified, bonus: ref.bonus, held: ref.held,
+    invitedBy: ref.invited_by, rewarded: u.referral_rewarded, ...REFERRAL };
+  return c.json({ flags, bests, referral, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
+});
+
+app.get('/api/ref/:code', async c => {
+  const u = await one('SELECT username FROM users WHERE referral_code = $1 AND banned_at IS NULL', [c.req.param('code')]);
+  return c.json({ inviter: u?.username || null, joinerPoints: REFERRAL.joinerPoints, qualifyRuns: REFERRAL.qualifyRuns });
 });
 
 // ---------- usernames ----------
@@ -200,10 +229,14 @@ app.get('/api/leaderboard/points', async c => {
     WITH best AS (
       SELECT DISTINCT ON (r.user_id, r.quiz_id) r.user_id, r.quiz_id, r.points
       FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL
-      ORDER BY r.user_id, r.quiz_id, r.points DESC)
-    SELECT ${NAME} AS name, SUM(b.points)::int AS points, COUNT(*)::int AS quizzes
-    FROM best b JOIN users u ON u.id = b.user_id WHERE u.banned_at IS NULL
-    GROUP BY u.id ORDER BY points DESC LIMIT 50`)).rows;
+      ORDER BY r.user_id, r.quiz_id, r.points DESC),
+    quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
+    bonus AS (${BONUS_OK})
+    SELECT ${NAME} AS name, COALESCE(qz.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
+      COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
+    FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
+    WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0)
+    ORDER BY points DESC, quiz_points DESC LIMIT 50`)).rows;
   return c.json(rows);
 });
 
@@ -257,12 +290,33 @@ function judge(st) {
   if ((st.spam || 0) >= 5) reasons.push(`${st.spam} answers sent within 80 ms of each other`);
   return reasons;
 }
-const PAR = { find: 4000, name: 3000, type: 6000, colour: 9000 };
-function pointsFor(st, durationMs) {
-  const base = st.firstTry * 10, par = PAR[st.mode] * st.qs.length;
-  const speed = Math.max(0, Math.min(1, (2 * par - durationMs) / (1.5 * par)));
-  return Math.round((base + base * speed) * diffOf(st.diff).mult);
+
+// ---------- referrals ----------
+// Called after a counted run. Once a referred player has finished enough counted runs,
+// both players get bonus points. If they share a network with their inviter, the bonus
+// is held for an admin to review instead.
+async function checkReferral(userId, flags) {
+  if (!flags.referrals) return null;
+  const u = await one('SELECT id, referred_by, referral_rewarded FROM users WHERE id = $1', [userId]);
+  if (!u?.referred_by || u.referral_rewarded) return null;
+  const done = await one(`SELECT COUNT(*)::int AS n FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged`, [userId]);
+  if (done.n < REFERRAL.qualifyRuns) return null;
+  const claimed = await one('UPDATE users SET referral_rewarded = true WHERE id = $1 AND NOT referral_rewarded RETURNING id', [userId]);
+  if (!claimed) return null;
+  const inviter = await one('SELECT id, banned_at FROM users WHERE id = $1', [u.referred_by]);
+  if (!inviter || inviter.banned_at) return null;
+  const shared = await one(`SELECT 1 AS x FROM runs a JOIN runs b ON a.ip_hash = b.ip_hash
+    WHERE a.user_id = $1 AND b.user_id = $2 AND a.ip_hash IS NOT NULL LIMIT 1`, [userId, inviter.id]);
+  const status = shared ? 'held' : 'ok', note = shared ? 'Played from the same network as their inviter' : null;
+  const rewarded = await one(`SELECT COUNT(*)::int AS n FROM bonus_points WHERE user_id = $1 AND reason = 'referral' AND status <> 'revoked'`, [inviter.id]);
+  const inviterPts = rewarded.n < REFERRAL.maxRewarded ? REFERRAL.inviterPoints : 0;
+  await q(`INSERT INTO bonus_points (user_id, amount, reason, ref_user_id, status, note) VALUES ($1, $2, 'referral', $3, $4, $5), ($3, $6, 'welcome', $1, $4, $5)`,
+    [inviter.id, inviterPts, userId, status, note, REFERRAL.joinerPoints]);
+  return { status, points: REFERRAL.joinerPoints };
 }
+const BONUS_OK = `SELECT b.user_id, SUM(b.amount)::int AS pts FROM bonus_points b
+  LEFT JOIN users o ON o.id = b.ref_user_id
+  WHERE b.status = 'ok' AND (o.id IS NULL OR o.banned_at IS NULL) GROUP BY b.user_id`;
 
 app.post('/api/runs/:id/answer', async c => {
   const body = await c.req.json().catch(() => ({}));
@@ -309,11 +363,13 @@ app.post('/api/runs/:id/answer', async c => {
       const duration = now - new Date(run.started_at).getTime();
       const reasons = flag(c, 'anti_cheat') ? judge(st) : [];
       const score = Math.round(100 * st.firstTry / st.qs.length);
-      const points = run.user_id ? pointsFor(st, duration) : 0;
+      const breakdown = pointsBreakdown(st, duration);
+      const points = run.user_id ? breakdown.total : 0;
       await client.query(`UPDATE runs SET state = $2, status = 'finished', finished_at = now(), duration_ms = $3, score = $4, points = $5,
-        flagged = $6, flag_reason = $7 WHERE id = $1`, [run.id, st, duration, score, points, reasons.length > 0, reasons.join('; ') || null]);
+        flagged = $6, flag_reason = $7, points_v = $8 WHERE id = $1`, [run.id, st, duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION]);
       await client.query('COMMIT');
-      let pb = null, rank = null;
+      let pb = null, rank = null, referral = null;
+      if (run.user_id && !reasons.length) referral = await checkReferral(run.user_id, c.get('flags')).catch(e => { console.error('referral', e); return null; });
       if (run.user_id && !reasons.length) {
         pb = await one(`SELECT score, duration_ms FROM runs WHERE user_id = $1 AND quiz_id = $2 AND difficulty = $4 AND status = 'finished' AND NOT flagged AND id <> $3
           ORDER BY score DESC, duration_ms ASC LIMIT 1`, [run.user_id, run.quiz_id, run.id, run.difficulty]);
@@ -324,7 +380,8 @@ app.post('/api/runs/:id/answer', async c => {
           WHERE b.score > $3 OR (b.score = $3 AND b.duration_ms < $4)`, [run.quiz_id, run.difficulty, bs, bd, run.user_id])).r;
       }
       resp.done = true;
-      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty,
+      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id ? breakdown : null, referral,
+        flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty,
         previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank };
       return c.json(resp);
     }
@@ -435,6 +492,27 @@ app.post('/api/admin/flags/:key', async c => {
   return c.json({ ok: true });
 });
 
+app.get('/api/admin/referrals', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const rows = (await q(`SELECT b.id, b.amount, b.reason, b.status, b.note, b.created_at,
+      COALESCE(u.username, 'player' || u.id) AS player, COALESCE(o.username, 'player' || o.id) AS other
+    FROM bonus_points b JOIN users u ON u.id = b.user_id LEFT JOIN users o ON o.id = b.ref_user_id
+    ORDER BY (b.status = 'held') DESC, b.created_at DESC LIMIT 100`)).rows;
+  return c.json(rows);
+});
+app.post('/api/admin/bonus/:id/:action', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const action = c.req.param('action');
+  if (!['approve', 'revoke'].includes(action)) return c.json({ error: 'Unknown action' }, 400);
+  const b = await one('SELECT id, user_id, ref_user_id, reason FROM bonus_points WHERE id = $1', [c.req.param('id')]);
+  if (!b) return c.json({ error: 'Not found' }, 404);
+  // A referral pays both people, so approve or revoke the pair together.
+  await q(`UPDATE bonus_points SET status = $3 WHERE (id = $1) OR (user_id = $2 AND ref_user_id = $4 AND reason IN ('referral', 'welcome'))
+    OR (user_id = $4 AND ref_user_id = $2 AND reason IN ('referral', 'welcome'))`, [b.id, b.user_id, action === 'approve' ? 'ok' : 'revoked', b.ref_user_id]);
+  await audit(me(c).id, 'bonus-' + action, b.user_id, `${b.reason} #${b.id}`);
+  return c.json({ ok: true });
+});
+
 app.get('/api/admin/log', async c => {
   const r = needAdmin(c); if (r) return r;
   const rows = (await q(`SELECT l.action, l.detail, l.created_at, COALESCE(a.username, a.first_name) AS admin, COALESCE(t.username, 'player' || t.id) AS target
@@ -451,5 +529,11 @@ app.use('/*', serveStatic({ root: './public' }));
 setInterval(() => q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active' AND started_at < now() - interval '1 hour'`).catch(() => {}), 600e3).unref();
 
 await q(SCHEMA);
+// Re-score finished runs whenever the points formula changes.
+{
+  const old = (await q(`SELECT id, state, duration_ms FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL`, [POINTS_VERSION])).rows;
+  for (const r of old) await q('UPDATE runs SET points = $2, points_v = $3 WHERE id = $1', [r.id, pointsFor(r.state, r.duration_ms), POINTS_VERSION]);
+  if (old.length) console.log(`re-scored ${old.length} runs with points v${POINTS_VERSION}`);
+}
 const port = +(env.PORT || 3000);
 serve({ fetch: app.fetch, port }, () => console.log(`pride quiz on :${port}`));
