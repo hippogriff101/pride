@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Pride flag quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--acc:light-dark(#c1006a,#ff63b0)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Rubik,system-ui,sans-serif}
+.edge{display:flex;height:8px}.edge i{flex:1}
+main{max-width:680px;margin:0 auto;padding:28px max(4vw,16px) 64px}
+h1{font-size:clamp(28px,4vw,38px);line-height:1.1;margin:0 0 8px}
+h2{font-size:19px;margin:28px 0 6px}
+a{color:var(--acc)}
+.muted{color:var(--mute)}
+li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="edge" aria-hidden="true"><i style="background:#E40303"></i><i style="background:#FF8C00"></i><i style="background:#FFED00"></i><i style="background:#008026"></i><i style="background:#004CFF"></i><i style="background:#732982"></i></div>
+<main>
+  <p><a href="/">← Back to the quiz</a></p>
+  <h1>Privacy</h1>
+  <p class="muted">The Pride flag quiz is a small, independent fan project. It isn't run by, or affiliated with, Hack Club Auth or boykisser.gg; it just lets you sign in with them.</p>
+
+  <h2>What we keep</h2>
+  <ul>
+    <li><b>Your username</b>, which you choose here and which shows on leaderboards.</li>
+    <li><b>Your quiz runs</b>: which quiz, difficulty, answers' timing, score and points. Timing is used to spot cheating.</li>
+    <li><b>Sign-in IDs</b>: the account ID from Hack Club Auth and/or boykisser.gg, so we know it's you next time.</li>
+    <li><b>From Hack Club Auth</b>: your email address and first name. These are never shown publicly. The email is only used to recognise quiz admins.</li>
+    <li><b>From boykisser.gg</b>: only your account ID (<code>sub</code>). We don't store or show your boykisser.gg username, avatar, badges or anything else. boykisser.gg never shares email addresses.</li>
+    <li><b>A short hash of your IP address</b> on each run, for rate limits and to spot one person playing as several accounts. We never store the raw IP.</li>
+    <li><b>Referrals</b>: who invited whom, and the bonus points that earned.</li>
+    <li><b>Cookies</b>: a sign-in cookie, a short-lived one during sign-in, an invite code if you came from an invite link, and one that counts daily visitors. No ads or tracking cookies.</li>
+  </ul>
+
+  <h2>What we don't do</h2>
+  <p>We don't sell or share your data, show ads, or use it for anything except running the quiz and its leaderboards.</p>
+
+  <h2>Leaderboards</h2>
+  <p>Leaderboards show only the username you picked here, your scores and your points.</p>
+
+  <h2>Disconnecting and deleting</h2>
+  <ul>
+    <li>On <a href="/#me">My scores</a> you can disconnect a sign-in method (as long as you keep at least one). Its ID is deleted straight away.</li>
+    <li>You can also delete your whole account there. That removes your username, runs, referral bonuses and sign-in IDs straight away. Database backups roll over within 30 days.</li>
+    <li>If you disconnect the quiz from your boykisser.gg or Hack Club account on their side, ask us and we'll delete what we hold within 30 days.</li>
+  </ul>
+
+  <h2>Contact</h2>
+  <p>Questions or deletion requests: freddie@hackclub.com.</p>
+</main>
+</body>
+</html>

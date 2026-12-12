@@ -2,6 +2,7 @@
 // Defaults live here; the admin dashboard stores overrides in the flags table.
 export const FLAG_DEFS = [
   { key: 'maintenance', def: 'off', group: 'Site', label: 'Maintenance mode', desc: 'Only admins can start runs. Everyone else sees a notice.' },
+  { key: 'login_boykisser', def: 'on', group: 'Site', label: 'Sign in with boykisser.gg', desc: 'Show boykisser.gg as a sign-in option (needs BK_CLIENT_ID and BK_CLIENT_SECRET). Hack Club sign-in is always on.' },
   { key: 'signups', def: 'on', group: 'Site', label: 'New sign-ups', desc: 'Let new Hack Club accounts join. Existing players can always sign in.' },
   { key: 'guest_play', def: 'on', group: 'Site', label: 'Guest play', desc: 'Let people play without signing in. Guest scores are never saved.' },
   { key: 'referrals', def: 'on', group: 'Site', label: 'Referrals', desc: 'Invite links and referral bonus points. Off: no new rewards; points already earned stay.' },

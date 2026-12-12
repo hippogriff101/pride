@@ -73,6 +73,7 @@ CREATE INDEX IF NOT EXISTS runs_board_diff ON runs (quiz_id, difficulty, status,
 
 -- Referrals and bonus points; points_v lets old runs be re-scored when the formula changes.
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS points_v int NOT NULL DEFAULT 1;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS practice int NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by int REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded boolean NOT NULL DEFAULT false;
@@ -88,6 +89,18 @@ CREATE TABLE IF NOT EXISTS bonus_points (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS bonus_user ON bonus_points (user_id, status);
+
+-- Sign-in methods. One player can have a Hack Club and a boykisser.gg login.
+ALTER TABLE users ALTER COLUMN hca_id DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS identities (
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  subject text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, subject),
+  UNIQUE (user_id, provider)
+);
+INSERT INTO identities (user_id, provider, subject) SELECT id, 'hca', hca_id FROM users WHERE hca_id IS NOT NULL ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS flags (
   key text PRIMARY KEY,

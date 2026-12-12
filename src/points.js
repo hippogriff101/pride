@@ -2,7 +2,7 @@
 // finished run is re-scored on the next boot so the leaderboard stays fair.
 import { diffOf } from './quiz.js';
 
-export const POINTS_VERSION = 2;
+export const POINTS_VERSION = 3;
 
 // Par time per flag, in ms. Beat half of it for the full speed bonus.
 const PAR = { find: 3000, name: 2500, type: 6000, colour: 10000 };
@@ -26,6 +26,17 @@ export function pointsBreakdown(st, durationMs) {
   return { accuracy: accuracyPts, speed: speedPts, total: accuracyPts + speedPts, max: Math.round(worth * (1 + SPEED_BONUS)) };
 }
 export const pointsFor = (st, durationMs) => pointsBreakdown(st, durationMs).total;
+
+// Practice: your best run on a quiz counts in full. Every run at 80%+ also earns a
+// small practice bonus, worth less each time you repeat the same quiz that day and
+// capped per day, so effort shows up but grinding one quiz stays small.
+export const PRACTICE = { share: 0.15, minScore: 80, decay: 0.7, dailyCap: 25 };
+// repeatsToday: earlier qualifying runs of this quiz today. earnedToday: practice already earned today.
+export function practiceFor(points, score, repeatsToday, earnedToday) {
+  if (score < PRACTICE.minScore) return 0;
+  const raw = Math.round(points * PRACTICE.share * PRACTICE.decay ** repeatsToday);
+  return Math.max(0, Math.min(raw, PRACTICE.dailyCap - earnedToday));
+}
 
 // Referrals
 export const REFERRAL = {

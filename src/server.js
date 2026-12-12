@@ -6,14 +6,14 @@ import pg from 'pg';
 import crypto from 'node:crypto';
 import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf } from './quiz.js';
 import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isState } from './flags.js';
-import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL } from './points.js';
+import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor } from './points.js';
 import { SCHEMA } from './schema.js';
 
 const env = process.env;
 const BASE_URL = (env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const SECURE = BASE_URL.startsWith('https');
 const ADMIN_EMAILS = (env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-const HCA = 'https://auth.hackclub.com';
+const HCA = (env.HCA_URL || 'https://auth.hackclub.com').replace(/\/$/, '');
 const RUN_TTL_MS = 60 * 60 * 1000;
 
 const db = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
@@ -77,55 +77,144 @@ app.use('/', async (c, next) => {
   await next();
 });
 
-// ---------- Hack Club Auth ----------
-app.get('/auth/login', c => {
-  if (!env.HCA_CLIENT_ID || !env.HCA_CLIENT_SECRET) { console.error('Sign-in not configured: HCA_CLIENT_ID or HCA_CLIENT_SECRET missing'); return c.redirect('/?signin=unavailable'); }
-  const state = rid();
-  setCookie(c, 'oauth_state', state, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
-  const u = new URL(HCA + '/oauth/authorize');
-  u.searchParams.set('client_id', env.HCA_CLIENT_ID);
-  u.searchParams.set('redirect_uri', BASE_URL + '/auth/callback');
-  u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'openid profile email');
-  u.searchParams.set('state', state);
-  return c.redirect(u.toString());
-});
+// ---------- sign-in: Hack Club Auth and boykisser.gg ----------
+// A player can sign in with either, and link both to one account from My scores.
+// Accounts are only ever linked by an explicit "Connect" while signed in, never by
+// matching emails or usernames.
+const BK = (env.BK_URL || 'https://boykisser.gg').replace(/\/$/, '');
+const PROVIDERS = {
+  hca: {
+    label: 'Hack Club', ready: () => !!(env.HCA_CLIENT_ID && env.HCA_CLIENT_SECRET),
+    // Kept at /auth/callback because that's the redirect URI registered with Hack Club Auth.
+    redirect: () => BASE_URL + '/auth/callback',
+    authorize: (state, challenge) => {
+      const u = new URL(HCA + '/oauth/authorize');
+      Object.entries({ client_id: env.HCA_CLIENT_ID, redirect_uri: BASE_URL + '/auth/callback', response_type: 'code', scope: 'openid profile email', state }).forEach(([k, v]) => u.searchParams.set(k, v));
+      return u;
+    },
+    async identify(code) {
+      const tr = await fetch(HCA + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: env.HCA_CLIENT_ID, client_secret: env.HCA_CLIENT_SECRET, redirect_uri: BASE_URL + '/auth/callback', code, grant_type: 'authorization_code' }) });
+      if (!tr.ok) throw new Error('HCA token ' + tr.status + ' ' + await tr.text());
+      const { access_token } = await tr.json();
+      const mr = await fetch(HCA + '/api/v1/me', { headers: { Authorization: 'Bearer ' + access_token } });
+      if (!mr.ok) throw new Error('HCA me ' + mr.status + ' ' + await mr.text());
+      const { identity: id } = await mr.json();
+      return { subject: id.id, email: (id.primary_email || '').toLowerCase() || null, firstName: id.first_name || null };
+    },
+  },
+  boykisser: {
+    label: 'boykisser.gg', ready: () => !!(env.BK_CLIENT_ID && env.BK_CLIENT_SECRET),
+    redirect: () => BASE_URL + '/auth/boykisser/callback',
+    authorize: (state, challenge) => {
+      const u = new URL(BK + '/oauth/authorize');
+      Object.entries({ client_id: env.BK_CLIENT_ID, redirect_uri: BASE_URL + '/auth/boykisser/callback', response_type: 'code', scope: 'openid',
+        state, code_challenge: challenge, code_challenge_method: 'S256' }).forEach(([k, v]) => u.searchParams.set(k, v));
+      return u;
+    },
+    async identify(code, verifier, query) {
+      if (query.iss && query.iss !== BK) throw new Error('boykisser iss mismatch: ' + query.iss);
+      const tr = await fetch(BK + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: BASE_URL + '/auth/boykisser/callback',
+          client_id: env.BK_CLIENT_ID, client_secret: env.BK_CLIENT_SECRET, code_verifier: verifier }) });
+      if (!tr.ok) throw new Error('boykisser token ' + tr.status + ' ' + await tr.text());
+      const { access_token } = await tr.json();
+      const ur = await fetch(BK + '/oauth/userinfo', { headers: { Authorization: 'Bearer ' + access_token } });
+      if (!ur.ok) throw new Error('boykisser userinfo ' + ur.status + ' ' + await ur.text());
+      const info = await ur.json();
+      if (!info.sub) throw new Error('boykisser userinfo had no sub');
+      // Only the stable sub is kept. Their username, avatar and badges are never stored or shown.
+      return { subject: String(info.sub), email: null, firstName: null };
+    },
+  },
+};
+const providerOk = (c, key) => PROVIDERS[key]?.ready() && (key === 'hca' || flag(c, 'login_' + key));
 
-app.get('/auth/callback', async c => {
-  const { code, state } = c.req.query();
-  const saved = getCookie(c, 'oauth_state');
-  deleteCookie(c, 'oauth_state', { path: '/' });
-  if (c.req.query('error')) return c.redirect('/?signin=cancelled');
-  if (!code || !state || state !== saved) return c.redirect('/?signin=expired');
-  const tr = await fetch(HCA + '/oauth/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: env.HCA_CLIENT_ID, client_secret: env.HCA_CLIENT_SECRET, redirect_uri: BASE_URL + '/auth/callback', code, grant_type: 'authorization_code' }),
-  });
-  if (!tr.ok) { console.error('HCA token error', tr.status, await tr.text()); return c.redirect('/?signin=failed'); }
-  const { access_token } = await tr.json();
-  const mr = await fetch(HCA + '/api/v1/me', { headers: { Authorization: 'Bearer ' + access_token } });
-  if (!mr.ok) { console.error('HCA /me error', mr.status, await mr.text()); return c.redirect('/?signin=failed'); }
-  const { identity: id } = await mr.json();
-  const email = (id.primary_email || '').toLowerCase();
-  const existing = await one('SELECT id FROM users WHERE hca_id = $1', [id.id]);
-  if (!existing && !resolveFlags(await loadFlags(q), { is_admin: ADMIN_EMAILS.includes(email) }).signups) return c.redirect('/?signin=closed');
-  const u = await one(`
-    INSERT INTO users (hca_id, slack_id, email, first_name, display_name, is_admin)
-    VALUES ($1, $2, $3, $4, $5, $6)
-    ON CONFLICT (hca_id) DO UPDATE SET slack_id = EXCLUDED.slack_id, email = EXCLUDED.email, first_name = EXCLUDED.first_name,
-      display_name = EXCLUDED.display_name, is_admin = users.is_admin OR EXCLUDED.is_admin, last_seen = now()
-    RETURNING *`, [id.id, id.slack_id || null, email, id.first_name || null, (id.first_name || 'Player').slice(0, 40), ADMIN_EMAILS.includes(email)]);
-  const refCode = getCookie(c, 'ref');
-  if (!existing && refCode) {
-    const inviter = await one('SELECT id, hca_id FROM users WHERE referral_code = $1', [refCode]);
-    if (inviter && inviter.id !== u.id && inviter.hca_id !== u.hca_id) await q('UPDATE users SET referred_by = $2 WHERE id = $1 AND referred_by IS NULL', [u.id, inviter.id]);
+function startLogin(c, key) {
+  const link = c.req.query('link') === '1';
+  if (!providerOk(c, key)) { console.error(`Sign-in with ${key} not available`); return c.redirect(link ? '/#me' : '/?signin=unavailable'); }
+  if (link && !me(c)) return c.redirect('/?signin=expired');
+  const state = rid(), verifier = crypto.randomBytes(32).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  setCookie(c, 'oauth', JSON.stringify({ state, verifier, key, link }), { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
+  return c.redirect(PROVIDERS[key].authorize(state, challenge).toString());
+}
+app.get('/auth/login', c => startLogin(c, 'hca'));
+app.get('/auth/:provider/login', c => startLogin(c, c.req.param('provider')));
+
+async function finishLogin(c, key) {
+  let saved = {};
+  try { saved = JSON.parse(getCookie(c, 'oauth') || '{}'); } catch {}
+  deleteCookie(c, 'oauth', { path: '/' });
+  const qs = c.req.query();
+  if (qs.error) return c.redirect(saved.link ? '/#me' : '/?signin=cancelled');
+  if (!qs.code || !qs.state || qs.state !== saved.state || saved.key !== key || !PROVIDERS[key]) return c.redirect('/?signin=expired');
+  let who;
+  try { who = await PROVIDERS[key].identify(qs.code, saved.verifier, qs); }
+  catch (e) { console.error('sign-in failed', e.message); return c.redirect(saved.link ? '/?link=failed#me' : '/?signin=failed'); }
+  const owner = await one('SELECT user_id FROM identities WHERE provider = $1 AND subject = $2', [key, who.subject]);
+
+  // Linking a second sign-in method to the account that's signed in now.
+  if (saved.link) {
+    const u = me(c);
+    if (!u) return c.redirect('/?signin=expired');
+    if (owner && owner.user_id !== u.id) return c.redirect('/?link=taken#me');
+    if (!owner) {
+      const has = await one('SELECT 1 AS x FROM identities WHERE user_id = $1 AND provider = $2', [u.id, key]);
+      if (has) return c.redirect('/?link=already#me');
+      await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
+      if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5 WHERE id = $1',
+        [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email)]);
+    }
+    return c.redirect('/?link=ok#me');
   }
-  if (refCode) deleteCookie(c, 'ref', { path: '/' });
+
+  const isAdminEmail = !!who.email && ADMIN_EMAILS.includes(who.email);
+  let u;
+  if (owner) {
+    u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name), is_admin = is_admin OR $4
+      WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, isAdminEmail]);
+  } else {
+    if (!resolveFlags(await loadFlags(q), { is_admin: isAdminEmail }).signups) return c.redirect('/?signin=closed');
+    u = await one(`INSERT INTO users (hca_id, email, first_name, display_name, is_admin) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [key === 'hca' ? who.subject : null, who.email, who.firstName, (who.firstName || 'Player').slice(0, 40), isAdminEmail]);
+    await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
+    const refCode = getCookie(c, 'ref');
+    if (refCode) {
+      const inviter = await one('SELECT id FROM users WHERE referral_code = $1', [refCode]);
+      if (inviter && inviter.id !== u.id) await q('UPDATE users SET referred_by = $2 WHERE id = $1 AND referred_by IS NULL', [u.id, inviter.id]);
+    }
+  }
+  deleteCookie(c, 'ref', { path: '/' });
   const sid = rid();
   await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '30 days')`, [sid, u.id]);
-  await q(`INSERT INTO events (user_id, kind) VALUES ($1, 'login')`, [u.id]);
+  await q(`INSERT INTO events (user_id, kind) VALUES ($1, $2)`, [u.id, 'login:' + key]);
   setCookie(c, 'sid', sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
   return c.redirect(u.username ? '/' : '/#welcome');
+}
+app.get('/auth/callback', c => finishLogin(c, 'hca'));
+app.get('/auth/:provider/callback', c => finishLogin(c, c.req.param('provider')));
+
+app.get('/api/auth/providers', c => c.json(Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }))));
+
+app.post('/api/me/identities/:provider/disconnect', async c => {
+  const r = needUser(c); if (r) return r;
+  const u = me(c), key = c.req.param('provider');
+  const n = await one('SELECT COUNT(*)::int AS n FROM identities WHERE user_id = $1', [u.id]);
+  if (n.n < 2) return c.json({ error: "You can't disconnect your only way to sign in." }, 400);
+  await q('DELETE FROM identities WHERE user_id = $1 AND provider = $2', [u.id, key]);
+  if (key === 'hca') await q('UPDATE users SET hca_id = NULL WHERE id = $1', [u.id]);
+  return c.json({ ok: true });
+});
+
+// Deleting an account removes the player, their runs, sessions, sign-ins and bonuses.
+app.post('/api/me/delete', async c => {
+  const r = needUser(c); if (r) return r;
+  const { confirm } = await c.req.json().catch(() => ({}));
+  if (confirm !== me(c).username) return c.json({ error: 'Type your username to confirm.' }, 400);
+  await q('DELETE FROM users WHERE id = $1', [me(c).id]);
+  deleteCookie(c, 'sid', { path: '/' });
+  return c.json({ ok: true });
 });
 
 app.post('/auth/logout', async c => {
@@ -157,7 +246,10 @@ app.get('/api/me', async c => {
       (SELECT username FROM users WHERE id = $2) AS invited_by`, [u.id, u.referred_by]);
   const referral = { code, link: code ? `${BASE_URL}/?ref=${code}` : null, joined: ref.joined, qualified: ref.qualified, bonus: ref.bonus, held: ref.held,
     invitedBy: ref.invited_by, rewarded: u.referral_rewarded, ...REFERRAL };
-  return c.json({ flags, bests, referral, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
+  const pt = await one(`SELECT COALESCE(SUM(practice), 0)::int AS today FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [u.id]);
+  const ids = (await q('SELECT provider, created_at FROM identities WHERE user_id = $1', [u.id])).rows;
+  const identities = Object.entries(PROVIDERS).map(([key, p]) => ({ key, label: p.label, linked: ids.some(i => i.provider === key), available: providerOk(c, key) }));
+  return c.json({ flags, bests, referral, practiceToday: pt.today, identities, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
 });
 
@@ -203,17 +295,23 @@ app.post('/api/me/username', async c => {
   return c.json({ ok: true, username: name });
 });
 
+// Most points a perfect, fast run can score, per quiz and difficulty.
+const MAX_POINTS = Object.fromEntries(QUIZZES.map(qz => [qz.id, Object.fromEntries(Object.keys(DIFFS).map(d => {
+  const st = newRunState(qz, d); st.firstTry = st.qs.length; return [d, pointsBreakdown(st, 0).max];
+}))]));
 app.get('/api/quizzes', c => {
   const f = c.get('flags');
   return c.json({
-    quizzes: QUIZZES.map(({ id, title, short, blurb, mode, set, setName, count, flag: fk }) => ({ id, title, short, blurb, mode, set, setName, count, enabled: !!f[fk] })),
+    quizzes: QUIZZES.map(({ id, title, short, blurb, mode, set, setName, count, flag: fk }) => ({ id, title, short, blurb, mode, set, setName, count, enabled: !!f[fk],
+      maxPoints: Object.fromEntries(Object.keys(DIFFS).map(d => [d, MAX_POINTS[id][d]])) })),
+    practice: PRACTICE,
     difficulties: Object.values(DIFFS).map(d => ({ id: d.id, label: d.label, blurb: d.blurb, mult: d.mult, enabled: d.id === 'medium' || !!f['difficulty_' + d.id] })),
   });
 });
 
 app.get('/api/me/runs', async c => {
   const r = needUser(c); if (r) return r;
-  const rows = (await q(`SELECT id, quiz_id, difficulty, score, duration_ms, points, flagged, status, finished_at FROM runs
+  const rows = (await q(`SELECT id, quiz_id, difficulty, score, duration_ms, points, practice, flagged, status, finished_at FROM runs
     WHERE user_id = $1 AND status IN ('finished','removed') ORDER BY finished_at DESC LIMIT 30`, [me(c).id])).rows;
   return c.json(rows);
 });
@@ -231,10 +329,11 @@ app.get('/api/leaderboard/points', async c => {
       FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL
       ORDER BY r.user_id, r.quiz_id, r.points DESC),
     quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
+    practice AS (SELECT user_id, SUM(practice)::int AS pts FROM runs WHERE status = 'finished' AND NOT flagged AND user_id IS NOT NULL GROUP BY user_id),
     bonus AS (${BONUS_OK})
-    SELECT ${NAME} AS name, COALESCE(qz.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
-      COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
-    FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
+    SELECT ${NAME} AS name, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
+      COALESCE(pr.pts, 0) AS practice_points, COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
+    FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
     WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0)
     ORDER BY points DESC, quiz_points DESC LIMIT 50`)).rows;
   return c.json(rows);
@@ -365,8 +464,17 @@ app.post('/api/runs/:id/answer', async c => {
       const score = Math.round(100 * st.firstTry / st.qs.length);
       const breakdown = pointsBreakdown(st, duration);
       const points = run.user_id ? breakdown.total : 0;
+      let practice = 0, practiceLeft = null;
+      if (run.user_id) {
+        const t = (await client.query(`SELECT
+            COUNT(*) FILTER (WHERE quiz_id = $2 AND score >= $3)::int AS repeats,
+            COALESCE(SUM(practice), 0)::int AS earned
+          FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [run.user_id, run.quiz_id, PRACTICE.minScore])).rows[0];
+        practice = practiceFor(points, score, t.repeats, t.earned);
+        practiceLeft = PRACTICE.dailyCap - t.earned - practice;
+      }
       await client.query(`UPDATE runs SET state = $2, status = 'finished', finished_at = now(), duration_ms = $3, score = $4, points = $5,
-        flagged = $6, flag_reason = $7, points_v = $8 WHERE id = $1`, [run.id, st, duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION]);
+        flagged = $6, flag_reason = $7, points_v = $8, practice = $9 WHERE id = $1`, [run.id, st, duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION, practice]);
       await client.query('COMMIT');
       let pb = null, rank = null, referral = null;
       if (run.user_id && !reasons.length) referral = await checkReferral(run.user_id, c.get('flags')).catch(e => { console.error('referral', e); return null; });
@@ -380,7 +488,7 @@ app.post('/api/runs/:id/answer', async c => {
           WHERE b.score > $3 OR (b.score = $3 AND b.duration_ms < $4)`, [run.quiz_id, run.difficulty, bs, bd, run.user_id])).r;
       }
       resp.done = true;
-      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id ? breakdown : null, referral,
+      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id ? breakdown : null, referral, practice, practiceLeft,
         flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty,
         previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank };
       return c.json(resp);
@@ -428,6 +536,7 @@ app.get('/api/admin/users', async c => {
   const s = '%' + (c.req.query('q') || '') + '%';
   const rows = (await q(`
     SELECT u.id, ${NAME} AS display_name, u.username, u.email, u.is_admin, u.banned_at, u.ban_reason, u.created_at, u.last_seen,
+      (SELECT string_agg(provider, ',' ORDER BY provider) FROM identities i WHERE i.user_id = u.id) AS providers,
       COUNT(r.id) FILTER (WHERE r.status = 'finished')::int AS runs,
       COUNT(r.id) FILTER (WHERE r.flagged)::int AS flagged_runs
     FROM users u LEFT JOIN runs r ON r.user_id = u.id
@@ -523,6 +632,7 @@ app.get('/api/admin/log', async c => {
 
 app.get('/healthz', c => c.text('ok'));
 app.get('/admin', serveStatic({ path: './public/admin.html' }));
+app.get('/privacy', serveStatic({ path: './public/privacy.html' }));
 app.use('/*', serveStatic({ root: './public' }));
 
 // Abandon stale runs now and then so they never sit open.
@@ -531,8 +641,22 @@ setInterval(() => q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active
 await q(SCHEMA);
 // Re-score finished runs whenever the points formula changes.
 {
-  const old = (await q(`SELECT id, state, duration_ms FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL`, [POINTS_VERSION])).rows;
-  for (const r of old) await q('UPDATE runs SET points = $2, points_v = $3 WHERE id = $1', [r.id, pointsFor(r.state, r.duration_ms), POINTS_VERSION]);
+  const stale = await one(`SELECT 1 AS x FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL LIMIT 1`, [POINTS_VERSION]);
+  // Practice depends on earlier runs the same day, so re-score everything in order.
+  const old = stale ? (await q(`SELECT id, user_id, quiz_id, score, flagged, state, duration_ms, finished_at FROM runs
+    WHERE status = 'finished' AND user_id IS NOT NULL ORDER BY finished_at`)).rows : [];
+  const repeats = new Map(), earned = new Map();
+  for (const r of old) {
+    const points = pointsFor(r.state, r.duration_ms), day = r.finished_at.toISOString().slice(0, 10);
+    let practice = 0;
+    if (!r.flagged) {
+      const rk = `${r.user_id}:${r.quiz_id}:${day}`, ek = `${r.user_id}:${day}`;
+      practice = practiceFor(points, r.score, repeats.get(rk) || 0, earned.get(ek) || 0);
+      if (r.score >= PRACTICE.minScore) repeats.set(rk, (repeats.get(rk) || 0) + 1);
+      earned.set(ek, (earned.get(ek) || 0) + practice);
+    }
+    await q('UPDATE runs SET points = $2, practice = $3, points_v = $4 WHERE id = $1', [r.id, points, practice, POINTS_VERSION]);
+  }
   if (old.length) console.log(`re-scored ${old.length} runs with points v${POINTS_VERSION}`);
 }
 const port = +(env.PORT || 3000);

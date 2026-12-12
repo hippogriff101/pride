@@ -227,6 +227,12 @@ main{padding-bottom:64px}
   .istats span{display:block;font-size:13px;color:var(--mute)}.istats b{font-size:22px;font-variant-numeric:tabular-nums}
   .brk{display:grid;grid-template-columns:1fr auto;gap:2px 16px;margin:10px 0;padding:12px 14px;background:var(--soft);border-radius:12px;font-variant-numeric:tabular-nums}
   .brk span{color:var(--mute)}.brk b{text-align:right}
+  .idrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  .idrow:first-of-type{border-top:0}
+  .idrow .ok{color:var(--ok1);font-weight:500}
+  .provs{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  .provs a{min-height:54px;font-size:17px}
+  footer{padding:24px 0 40px;color:var(--mute);font-size:14px}
   </style>
   <section id="v-me" hidden>
     <h1>My scores</h1>
@@ -240,11 +246,17 @@ main{padding-bottom:64px}
       <p class="ucheck" id="mCheck"></p>
       <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -. You can change it once a week.</p>
     </form>
+    <div class="panel" id="mIds" style="margin-top:12px"></div>
     <div class="panel invite" id="mInvite" hidden style="margin-top:12px"></div>
     <h2>Personal bests</h2>
     <div id="mBest"></div>
     <h2>Recent runs</h2>
     <div id="mRuns"></div>
+    <details class="panel" style="margin-top:30px"><summary style="cursor:pointer;font-weight:500">Delete my account</summary>
+      <p class="muted">This deletes your username, scores, referral bonuses and sign-in links for good. Type your username to confirm.</p>
+      <form class="uform" id="delForm"><input id="delInput" autocomplete="off" aria-label="Your username"><button class="btn" style="border-color:var(--bad);color:var(--bad)">Delete everything</button></form>
+      <p class="ucheck no" id="delMsg"></p>
+    </details>
   </section>
 
   <!-- WELCOME: pick a username -->
@@ -269,6 +281,13 @@ main{padding-bottom:64px}
 .sheet .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 </style>
 <div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="rTitle"><div class="sheet" id="sheet"></div></div>
+<div class="ov" id="signOv" role="dialog" aria-modal="true" aria-labelledby="sTitle"><div class="sheet">
+  <h2 id="sTitle">Sign in</h2>
+  <p>Pick how you'd like to sign in. You can connect both to the same account later from My scores.</p>
+  <div class="provs" id="provs"></div>
+  <div class="row"><button class="btn ghost" id="signClose">Cancel</button></div>
+</div></div>
+<footer class="wrap">Made for Hack Club · <a href="/privacy">Privacy</a></footer>
 
 <script>
 {
@@ -291,30 +310,46 @@ const HOW = {
   type: ['A flag appears with no choices.', 'Type its name. Common short names work too, like "enby" or "ace".', 'Stuck? Skip it.'],
   colour: ['You get a flag name and empty stripes.', 'Click colours to fill the stripes from top to bottom, then press Check.', 'Click a stripe to change it.'],
 };
-let ME = null, FLAGS = {}, BESTS = {}, QUIZZES = [], DIFFS = [], REF = null, INVITER = null;
+let PROVIDERS = [], IDS = [];
+let ME = null, FLAGS = {}, BESTS = {}, QUIZZES = [], DIFFS = [], REF = null, INVITER = null, PRACTICE = null, PRACTICE_TODAY = 0;
+const maxOf = (q, d) => q.maxPoints?.[d] || 0;
 let DIFF = store.get('pfq-diff') || 'medium';
 const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
 const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
 async function loadMe() {
   const j = await api('/api/me');
-  ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null;
+  ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null; PRACTICE_TODAY = j.practiceToday || 0; IDS = j.identities || [];
   BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
     ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
-    : `<a class="btn pri" href="/auth/login" style="gap:0">Sign in<span class="long">&nbsp;with Hack Club</span></a>`;
+    : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
   $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin;
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
   const notes = [];
   const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.', closed: 'New sign-ups are closed right now. Check back soon.' }[new URLSearchParams(location.search).get('signin')];
-  if (why) { notes.push(`<p class="notice bad">${esc(why)}</p>`); history.replaceState(null, '', location.pathname + location.hash); }
+  const linked = { ok: ['', 'Connected! You can now sign in either way.'], taken: ['bad', "That account is already linked to a different player here, so it can't be connected to this one."], already: ['bad', 'You already have one of those connected.'], failed: ['bad', "Couldn't connect that account. Try again in a moment."] }[new URLSearchParams(location.search).get('link')];
+  if (linked) notes.push(`<p class="notice ${linked[0]}">${esc(linked[1])}</p>`);
+  if (why) notes.push(`<p class="notice bad">${esc(why)}</p>`);
+  if (why || linked) history.replaceState(null, '', location.pathname + location.hash);
   if (FLAGS.maintenance && !ME?.admin) notes.push(`<p class="notice warn">The quiz is down for maintenance, so runs can't start right now. Leaderboards still work.</p>`);
   if (ME?.banned) notes.push(`<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`);
-  else if (!ME && INVITER) notes.push(`<p class="notice"><b>${esc(INVITER.inviter)}</b> invited you! <a href="/auth/login">Sign in with Hack Club</a>, finish ${INVITER.qualifyRuns} runs, and you'll both get bonus points (${INVITER.joinerPoints} for you).</p>`);
-  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="/auth/login">Sign in with Hack Club</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="/auth/login">Sign in with Hack Club</a> to play.</p>`);
+  else if (!ME && INVITER) notes.push(`<p class="notice"><b>${esc(INVITER.inviter)}</b> invited you! <a href="#" data-signin>Sign in</a>, finish ${INVITER.qualifyRuns} runs, and you'll both get bonus points (${INVITER.joinerPoints} for you).</p>`);
+  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="#" data-signin>Sign in</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="#" data-signin>Sign in</a> to play.</p>`);
   $('banner').innerHTML = notes.join('');
   const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.href = '/'; };
 }
+
+// ---------- sign-in chooser ----------
+function openSignin() {
+  if (PROVIDERS.length === 1) { location.href = PROVIDERS[0].key === 'hca' ? '/auth/login' : `/auth/${PROVIDERS[0].key}/login`; return; }
+  $('provs').innerHTML = PROVIDERS.length ? PROVIDERS.map(p => `<a class="btn ${p.key === 'hca' ? 'pri' : ''}" href="${p.key === 'hca' ? '/auth/login' : `/auth/${esc(p.key)}/login`}">Sign in with ${esc(p.label)}</a>`).join('') : '<p class="notice bad">Sign-in is switched off right now.</p>';
+  $('signOv').classList.add('on');
+  $('provs').querySelector('a')?.focus();
+}
+document.addEventListener('click', e => { const a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignin(); } });
+$('signClose').onclick = () => $('signOv').classList.remove('on');
+$('signOv').onclick = e => { if (e.target.id === 'signOv') $('signOv').classList.remove('on'); };
 
 // ---------- difficulty ----------
 function diffSeg(el, cur, onPick) {
@@ -336,7 +371,7 @@ function renderHome() {
       const b = BESTS[q.id + ':' + DIFF];
       const label = q.mode === 'find' || (q.mode === 'name' && !q.count) ? q.setName : q.title;
       return `<a class="qc${q.enabled ? '' : ' off'}" href="#quiz/${esc(q.id)}" ${q.enabled ? '' : 'aria-disabled="true" tabindex="-1"'}><span class="strip" aria-hidden="true">${stripes(q)}</span><span class="in"><b>${esc(label)}</b><span class="set">${esc(q.blurb)}</span>
-        <span class="foot">${q.enabled ? (b ? `<span class="best">Best ${b.score}% · ${fmt(b.duration_ms)}</span>` : '<span class="muted">Not played yet</span>') : '<span class="muted">Switched off</span>'}<span aria-hidden="true">→</span></span></span></a>`;
+        <span class="foot">${q.enabled ? (b ? `<span class="best">Best ${b.score}% · ${b.points}/${maxOf(q, DIFF)} pts</span>` : `<span class="muted">Up to ${maxOf(q, DIFF)} pts</span>`) : '<span class="muted">Switched off</span>'}<span aria-hidden="true">→</span></span></span></a>`;
     }).join('')}</div>`;
   }).join('');
 }
@@ -353,7 +388,7 @@ function renderQuiz(id) {
   const paint = () => {
     diffSeg($('qDiff'), DIFF, d => { setDiff(d); paint(); });
     $('qDiffBlurb').textContent = diffBlurb(DIFF);
-    $('qBests').innerHTML = DIFFS.map(x => { const b = BESTS[q.id + ':' + x.id]; return `<div class="${x.id === DIFF ? 'cur' : ''}"><span>${esc(x.label)} best</span><b>${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</b></div>`; }).join('');
+    $('qBests').innerHTML = DIFFS.map(x => { const b = BESTS[q.id + ':' + x.id], mx = maxOf(q, x.id); return `<div class="${x.id === DIFF ? 'cur' : ''}"><span>${esc(x.label)} best</span><b>${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</b><span>${b ? `${b.points} of ${mx} pts${b.points >= mx * 0.95 ? ' · maxed' : ''}` : `up to ${mx} pts`}</span></div>`; }).join('');
     const blocked = !q.enabled ? 'This quiz is switched off' : FLAGS.maintenance && !ME?.admin ? 'Down for maintenance' : ME?.banned ? 'Your account is banned' : !ME && !FLAGS.guest_play ? 'Sign in to play' : '';
     $('qStart').disabled = !!blocked; $('qStart').textContent = blocked || `Start ${diffLabel(DIFF).toLowerCase()} run`;
     $('qEnter').hidden = !!blocked;
@@ -511,10 +546,11 @@ function finish(res) {
   const pb = res.previousBest, q = R.quiz;
   const better = pb && (res.score > pb.score || (res.score === pb.score && res.durationMs < pb.durationMs));
   let extra;
-  if (res.guest) extra = `<p>Guest run, so it wasn't saved. <a href="/auth/login">Sign in with Hack Club</a> to keep your scores.</p>`;
+  if (res.guest) extra = `<p>Guest run, so it wasn't saved. <a href="#" data-signin>Sign in</a> to keep your scores.</p>`;
   else if (res.flagged) extra = `<p>This run was unusually fast, so it's waiting for a quick check before it shows on the leaderboard.</p>`;
   else extra = (res.breakdown ? `<div class="brk"><span>Accuracy</span><b>${res.breakdown.accuracy}</b><span>Speed bonus${res.breakdown.speed ? '' : ' (needs 90%+)'}</span><b>${res.breakdown.speed}</b><span>Out of a possible</span><b>${res.breakdown.max}</b></div>` : '')
     + (res.referral ? `<p class="notice" style="margin:8px 0">${res.referral.status === 'ok' ? `Referral unlocked! You got ${res.referral.points} bonus points, and so did the friend who invited you.` : `Referral unlocked! Your ${res.referral.points} bonus points are waiting for a quick check.`}</p>` : '')
+    + (res.practice ? `<p>+${res.practice} practice points (${Math.max(0, res.practiceLeft)} left today)</p>` : res.score >= (PRACTICE?.minScore || 80) && res.practiceLeft === 0 ? `<p>You've hit today's practice cap. Your best runs still count.</p>` : '')
     + `<p><b style="color:var(--ink)">${res.points} points</b>${res.rank ? ` · #${res.rank} on ${esc(diffLabel(res.difficulty).toLowerCase())}` : ''}</p>` + (pb ? `<p>${better ? 'New personal best!' : `Your best is ${pb.score}% in ${fmt(pb.durationMs)}.`}</p>` : '<p>First run on this quiz and difficulty. Nice.</p>');
   const up = res.difficulty === 'easy' ? 'medium' : res.difficulty === 'medium' ? 'hard' : null;
   const harder = res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
@@ -546,9 +582,10 @@ async function renderBoards(quizId, diff) {
   try {
     if (bTab === 'points') {
       const rows = await api('/api/leaderboard/points');
-      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Quiz points</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
+      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Best runs</th><th class="n">Practice</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
         <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">How points work</summary><ul class="muted">
-          <li>Only your best run on each quiz counts, so replaying the same quiz won't stack points.</li>
+          <li>Your best run on each quiz counts in full. Replaying can't raise it beyond that quiz's maximum, which is shown on every quiz.</li>
+          <li>Practice bonus: every run at 80%+ adds 15% of its points, a bit less each time you repeat the same quiz that day, up to 25 a day.</li>
           <li>Accuracy is squared: a perfect run gets full marks, 70% gets about half.</li>
           <li>Bigger quizzes are worth more, and typing and the colour builder are worth 1.5×.</li>
           <li>Finish fast for up to +25%, but only if you got 90% or more right.</li>
@@ -594,15 +631,28 @@ async function renderMe() {
   $('mEdit').disabled = !ME.canChangeUsername;
   $('mEdit').textContent = ME.canChangeUsername ? 'Change username' : FLAGS.username_changes ? `You can change it again on ${new Date(ME.nextUsernameChange).toLocaleDateString()}` : 'Username changes are off';
   renderInvite();
+  const linkedN = IDS.filter(i => i.linked).length;
+  $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.</p>` +
+    IDS.filter(i => i.linked || i.available).map(i => `<div class="idrow"><div><b>${esc(i.label)}</b> ${i.linked ? '<span class="ok">· connected</span>' : ''}</div>
+      ${i.linked ? (linkedN > 1 ? `<button class="btn" data-disc="${esc(i.key)}">Disconnect</button>` : '<span class="muted">Your only sign-in</span>') : `<a class="btn pri" href="${i.key === 'hca' ? '/auth/login' : `/auth/${esc(i.key)}/login`}?link=1">Connect</a>`}</div>`).join('');
+  $('mIds').querySelectorAll('[data-disc]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to disconnect'; return; }
+    try { await api(`/api/me/identities/${b.dataset.disc}/disconnect`, {}); await loadMe(); renderMe(); } catch (e) { b.textContent = e.message; }
+  });
   const played = QUIZZES.filter(q => DIFFS.some(d => BESTS[q.id + ':' + d.id]));
   $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
   try {
     const runs = await api('/api/me/runs');
     const title = id => QUIZZES.find(q => q.id === id)?.title || id;
-    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
+    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th class="n">Practice</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td class="n">${r.practice ? '+' + r.practice : '—'}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
   } catch (e) { $('mRuns').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
+$('delForm').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/api/me/delete', { confirm: $('delInput').value.trim() }); location.href = '/'; }
+  catch (err) { $('delMsg').textContent = err.message; }
+};
 function renderInvite() {
   const box = $('mInvite');
   box.hidden = !(FLAGS.referrals && REF?.link);
@@ -647,8 +697,9 @@ addEventListener('hashchange', route);
     if (!INVITER?.inviter) INVITER = null;
     const u = new URL(location.href); u.searchParams.delete('ref'); history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
-  const [qz] = await Promise.all([api('/api/quizzes'), loadMe().catch(() => {})]);
-  QUIZZES = qz.quizzes; DIFFS = qz.difficulties;
+  const [qz, pv] = await Promise.all([api('/api/quizzes'), api('/api/auth/providers').catch(() => []), loadMe().catch(() => {})]);
+  PROVIDERS = pv;
+  QUIZZES = qz.quizzes; DIFFS = qz.difficulties; PRACTICE = qz.practice;
   route();
 })();
 }

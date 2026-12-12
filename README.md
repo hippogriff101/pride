@@ -1,6 +1,6 @@
 # Pride flag quiz
 
-A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth sign-in, usernames, easy/medium/hard modes, saved scores, speedruns, a points leaderboard, anti-cheat, feature flags and an admin dashboard. Live at https://pride.yershon.dev.
+A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth and boykisser.gg sign-in, usernames, easy/medium/hard modes, saved scores, speedruns, a points leaderboard, anti-cheat, feature flags and an admin dashboard. Live at https://pride.yershon.dev.
 
 ## Quizzes
 
@@ -23,6 +23,17 @@ A Seterra-style quiz for LGBTQ+ pride flags, with Hack Club Auth sign-in, userna
 
 Every quiz has its own leaderboard and speedrun board for each difficulty.
 
+## Sign-in
+
+Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect, PKCE), and connect both to one account from **My scores**.
+
+- Each sign-in method is stored in `identities` as provider plus the provider's stable ID (`sub`).
+- Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
+- From boykisser.gg we keep only `sub`, never their username, avatar or badges, so the leaderboards only show usernames picked here (boykisser.gg's developer policy forbids leaderboards built from their member data).
+- Admins are recognised by their Hack Club email (`ADMIN_EMAILS`), so connect Hack Club to an account to make it an admin.
+- Players can disconnect a method (keeping at least one) or delete their whole account. The privacy notice is at `/privacy`.
+- The `login_boykisser` flag hides boykisser.gg sign-in. Hack Club sign-in is always available.
+
 ## Usernames
 
 New players pick a username the first time they sign in: 3–20 letters, numbers, `_` or `-`, unique regardless of case, with a few reserved words blocked. Players can change it once a week. Admins can reset a username from the dashboard, which makes that player pick a new one.
@@ -40,7 +51,8 @@ Site: maintenance mode, new sign-ups, guest play, referrals, username changes. L
   - A quiz is worth `20 × √flags`, times 1.5 for typing and the colour builder, times the difficulty multiplier (easy ×0.5, medium ×1, hard ×2). Bigger quizzes are worth more, but not in proportion to their size.
   - Accuracy is squared: 100% earns the full worth and 70% earns about half, so mastery counts far more than guessing.
   - A speed bonus of up to +25% is paid only at 90%+ accuracy, based on time per flag against par (find 3s, name 2.5s, type 6s, colour 10s).
-  - Only your best run on each quiz counts towards the points leaderboard, so replays don't stack.
+  - Your best run on each quiz counts in full on the points leaderboard. Each quiz shows its maximum, so players can see when they've maxed one out.
+  - **Practice bonus:** every counted run at 80%+ also earns 15% of its points, ×0.7 for each repeat of the same quiz that day, capped at 25 a day. Effort shows up, but grinding one quiz stays small.
   - If you change the formula, bump `POINTS_VERSION` and every finished run is re-scored on the next boot.
 - **Speedruns** rank only 100% runs, by time.
 
@@ -74,6 +86,7 @@ It shows players, active users, runs per day (signed-in and guest), visitors, po
 | `DATABASE_URL` | Postgres connection string |
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email`. Redirect URI: `${BASE_URL}/auth/callback` |
+| `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
 | `ADMIN_EMAILS` | Comma-separated emails that become admins when they sign in |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
 
