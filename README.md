@@ -43,7 +43,7 @@ The **Flags** page (`#flags`) is a searchable guide to every flag in the quiz: w
 
 ## Queer history
 
-The **History** page (`#history`) is a slide-by-slide timeline of LGBTQ+ rights, from 1791 to today: rights won, people and culture, and setbacks, each filterable. Move with the buttons, the arrow keys, a swipe or the dot track. **Guess the year** hides each year and asks players to pick it from three, keeping a running score in the browser (no points, nothing saved). Moments about a flag link to its page in the flag guide. The text lives in `src/history.js`, oldest first; the smoke test checks the order, that flag links are real, and that no slide's text gives its own year away. The `history` flag (on / admins / off) controls it. API: `GET /api/history`.
+The **History** page (`#history`) is a vertical timeline of LGBTQ+ rights, from 1791 to today: a rainbow line down the page with decade markers, and moments alternating sides and fading in as you scroll. Filter by rights won, people and culture, or setbacks. **Guess the year** hides each year (and the decade markers) and asks players to pick it from three, keeping a running score in the browser (no points, nothing saved). Moments about a flag link to its page in the flag guide. The text lives in `src/history.js`, oldest first; the smoke test checks the order, that flag links are real, and that no slide's text gives its own year away. The `history` flag (on / admins / off) controls it. API: `GET /api/history`.
 
 ## Difficulty
 

@@ -255,34 +255,51 @@ main{padding-bottom:64px}
 
   <!-- HISTORY -->
   <style>
-  .hslide{position:relative;overflow:hidden;min-height:330px;display:flex;flex-direction:column;gap:4px;padding:30px 30px 26px;touch-action:pan-y}
-  .hslide::before{content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--k)}
-  .hslide.in{animation:hin .28s ease-out}
-  @keyframes hin{from{opacity:0;transform:translateX(var(--from,18px))}}
+  .htl{position:relative;margin:22px 0 10px;padding:6px 0 10px}
+  .htl::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;border-radius:4px;background:linear-gradient(#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
+  .hdec{position:relative;display:flex;justify-content:center;margin:26px 0 14px}
+  .hdec span{position:relative;padding:4px 14px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+  .hdec:first-child{margin-top:0}
+  .hit{position:relative;width:50%;padding:0 34px 0 0;margin:0 0 18px}
+  .hit.r{margin-left:50%;padding:0 0 0 34px}
+  .hit::before{content:"";position:absolute;top:22px;right:-9px;width:18px;height:18px;border-radius:50%;background:var(--k);border:4px solid var(--bg);box-sizing:border-box;z-index:1}
+  .hit.r::before{right:auto;left:-9px}
+  .hit::after{content:"";position:absolute;top:30px;right:9px;width:25px;height:2px;background:var(--k);opacity:.5}
+  .hit.r::after{right:auto;left:9px}
+  .hcard{position:relative;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--k);border-radius:16px;padding:14px 18px 16px}
+  .hcard .yr{font-size:32px;font-weight:700;line-height:1;color:var(--k);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .hcard h3{margin:6px 0 0;font-size:19px;line-height:1.2}
+  .hcard .gmeta{margin:8px 0 0}
+  .hcard p{margin:8px 0 0}
+  .hcard .hflag{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500;text-decoration:none}
+  .hcard .hflag svg{width:42px;aspect-ratio:3/2;border-radius:5px;box-shadow:0 1px 0 var(--line)}
+  .hcard .hflag:hover span{text-decoration:underline}
+  .hit.now{width:auto;margin:30px auto 0;max-width:620px;padding:0}
+  .hit.now::before,.hit.now::after{display:none}
+  .hit.now .hcard{text-align:center;border-top:0;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(90deg,#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982) border-box;border:3px solid transparent}
+  .htl.js .hit{opacity:0;transform:translateY(18px);transition:opacity .45s ease-out,transform .45s ease-out}
+  .htl.js .hit.seen{opacity:1;transform:none}
   .k-win{--k:var(--ok1)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--bad)}
-  .hyear{font-size:clamp(60px,11vw,110px);font-weight:700;line-height:.95;color:var(--k);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-  .hslide h2{margin:10px 0 0;font-size:clamp(22px,3vw,30px);line-height:1.15}
-  .hslide p{margin:6px 0 0;max-width:62ch;font-size:17px}
-  .hslide .gmeta{margin:6px 0 0}
-  .hguess{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
-  .hguess .btn{min-width:100px;font-size:20px;font-variant-numeric:tabular-nums}
+  .hguess{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .hguess .btn{min-height:40px;padding:0 14px;font-variant-numeric:tabular-nums}
   .hguess .btn:disabled{opacity:.5}.hguess .btn.right,.hguess .btn.wrong{opacity:1}
-  #hGuessBtn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
   .hguess .right{background:var(--ok1);border-color:var(--ok1);color:#fff}
   .hguess .wrong{background:var(--bad);border-color:var(--bad);color:#fff}
-  .hctl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 6px}
-  .hctl .muted{font-variant-numeric:tabular-nums}
-  .htrack{display:flex;gap:2px;overflow-x:auto;padding:8px 2px 10px;scrollbar-width:thin}
-  .htrack button{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:40px;border:0;background:none;padding:2px 2px 4px;border-radius:8px;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
-  .htrack button:hover{color:var(--ink)}
-  .htrack button i{width:12px;height:12px;border-radius:50%;background:var(--k);opacity:.45;transition:transform .15s,opacity .15s}
-  .htrack button[aria-current=true]{color:var(--ink);font-weight:700}
-  .htrack button[aria-current=true] i{opacity:1;transform:scale(1.5)}
+  #hGuessBtn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+  .hscore{font-weight:500;color:var(--acc)}
+  @media(max-width:760px){
+    .htl::before{left:11px}
+    .hdec{justify-content:flex-start}
+    .hit,.hit.r{width:auto;margin-left:0;padding:0 0 0 40px}
+    .hit::before,.hit.r::before{left:2px;right:auto}
+    .hit::after,.hit.r::after{left:20px;right:auto;width:20px}
+    .hit.now{padding:0}
+  }
   </style>
   <section id="v-history" hidden>
     <div class="hero">
-      <div><h1>Queer history</h1><p class="muted">From the first campaigns for gay rights to marriage equality: the fights, the wins and the setbacks that got us here. Use the arrows, your arrow keys or swipe.</p></div>
-      <button class="btn" id="hGuessBtn" aria-pressed="false">🎯 Guess the year</button>
+      <div><h1>Queer history</h1><p class="muted">From the first campaigns for gay rights to marriage equality: the fights, the wins and the setbacks that got us here. Scroll down through time.</p></div>
+      <div class="diffbox"><button class="btn" id="hGuessBtn" aria-pressed="false">🎯 Guess the year</button><small id="hScore"></small></div>
     </div>
     <div class="tools"><div class="seg" id="hKind" role="group" aria-label="Show"></div></div>
     <div id="hOut"></div>
@@ -922,76 +939,68 @@ async function renderGuide(slug) {
 }
 
 // ---------- HISTORY ----------
-let HISTORY = null, hKind = 'all', hIdx = 0, hGuess = false;
+// A vertical timeline: a line down the page, decade markers, and moments alternating sides.
+let HISTORY = null, hKind = 'all', hGuess = false;
 const hScore = { right: 0, played: 0 }, hPicked = {}, hChoices = {};
 const H_KINDS = [['all', 'Everything', 'var(--mute)'], ['win', 'Rights won', 'var(--ok1)'], ['culture', 'People & culture', 'var(--acc)'], ['setback', 'Setbacks', 'var(--bad)']];
-const hList = () => HISTORY.filter(e => hKind === 'all' || e.kind === hKind);
 // Two decoy years near the real one, picked once per moment so they don't change on re-render.
-function hOptions(e) {
-  const key = HISTORY.indexOf(e);
-  if (!hChoices[key]) {
+function hOptions(i) {
+  const e = HISTORY[i];
+  if (!hChoices[i]) {
     const others = [...new Set(HISTORY.filter(x => !x.now).map(x => x.year))].filter(y => y !== e.year)
       .sort((a, b) => Math.abs(a - e.year) - Math.abs(b - e.year)).slice(0, 6).sort(() => Math.random() - .5).slice(0, 2);
-    hChoices[key] = [e.year, ...others].sort(() => Math.random() - .5);
+    hChoices[i] = [e.year, ...others].sort(() => Math.random() - .5);
   }
-  return hChoices[key];
+  return hChoices[i];
 }
-function renderHistory(dir = 0) {
-  const list = hList(); hIdx = Math.max(0, Math.min(hIdx, list.length - 1));
-  const e = list[hIdx], key = HISTORY.indexOf(e), picked = hPicked[key];
-  const hide = hGuess && !e.now && picked === undefined;
-  const flagF = e.flag && FLAGS.flag_guide ? `<p style="margin-top:12px"><a href="#flags/${esc(e.flag)}">Read about this flag →</a></p>` : '';
+const hDecade = y => Math.floor(y / 10) * 10 + 's';
+function hItem(i, side) {
+  const e = HISTORY[i], picked = hPicked[i], hide = hGuess && !e.now && picked === undefined;
   const kindName = H_KINDS.find(k => k[0] === e.kind)[1];
+  const g = e.flag && FLAGS.flag_guide && GUIDE?.find(f => f.slug === e.flag);
   const guess = hGuess && !e.now
-    ? `<div class="hguess" id="hGuess">${hOptions(e).map(y => `<button class="btn ${picked !== undefined ? (y === e.year ? 'right' : y === picked ? 'wrong' : '') : ''}" data-y="${y}" ${picked !== undefined ? 'disabled' : ''}>${y}</button>`).join('')}</div>`
+    ? `<div class="hguess">${hOptions(i).map(y => `<button class="btn ${picked !== undefined ? (y === e.year ? 'right' : y === picked ? 'wrong' : '') : ''}" data-i="${i}" data-y="${y}" ${picked !== undefined ? 'disabled' : ''}>${y}</button>`).join('')}</div>`
     : '';
-  const last = hIdx === list.length - 1;
-  $('hKind').innerHTML = H_KINDS.map(([k, t, c]) => `<button data-k="${k}" aria-pressed="${k === hKind}" style="--c:${c}"><i></i>${esc(t)}</button>`).join('');
-  $('hOut').innerHTML = `
-    <article class="panel hslide k-${esc(e.kind)}${dir ? ' in' : ''}" id="hSlide" style="--from:${dir * 18}px" aria-live="polite">
-      <div class="hyear">${hide ? '????' : e.now ? 'Today' : esc(e.year)}</div>
-      ${hide ? '<p class="muted" style="margin:2px 0 0">When did this happen? Pick a year.</p>' : ''}
-      ${guess}
-      <h2>${esc(e.title)}</h2>
-      <div class="gmeta">${e.now ? '' : `<span class="pill">${esc(e.place)}</span>`}<span class="pill" style="--c:var(--k)"><i></i>${esc(kindName)}</span></div>
-      <p>${esc(e.text)}</p>${flagF}
-    </article>
-    <div class="hctl">
-      <button class="btn" id="hPrev" ${hIdx ? '' : 'disabled'}>← Earlier</button>
-      <span class="muted">${hIdx + 1} of ${list.length}${hGuess && hScore.played ? ` · ${hScore.right}/${hScore.played} years right` : ''}</span>
-      ${last ? `<button class="btn pri" id="hAgain">Back to the start ↺</button>` : `<button class="btn pri" id="hNext">Later →</button>`}
-    </div>
-    <nav class="htrack" id="hTrack" aria-label="Timeline">${list.map((x, i) => `<button class="k-${esc(x.kind)}" data-i="${i}" aria-current="${i === hIdx}" title="${esc(x.title)}"><i></i>${hGuess && !x.now && hPicked[HISTORY.indexOf(x)] === undefined ? '?' : x.now ? 'Now' : esc(x.year)}</button>`).join('')}</nav>`;
-  $('hTrack').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  return `<div class="hit ${e.now ? 'now' : side} k-${esc(e.kind)}" data-hi="${i}"><article class="hcard">
+    <div class="yr">${e.now ? 'Today' : hide ? '????' : esc(e.year)}</div>${guess}
+    <h3>${esc(e.title)}</h3>
+    ${e.now ? '' : `<div class="gmeta"><span class="pill">${esc(e.place)}</span><span class="pill" style="--c:var(--k)"><i></i>${esc(kindName)}</span></div>`}
+    <p>${esc(e.text)}</p>
+    ${g ? `<a class="hflag" href="#flags/${esc(g.slug)}">${g.svg}<span>Read about the ${esc(g.name.toLowerCase())} flag →</span></a>` : ''}
+  </article></div>`;
 }
-function hGo(i, dir) { const n = hList().length; if (i < 0 || i >= n) return; hIdx = i; renderHistory(dir); }
+function renderHistory() {
+  $('hKind').innerHTML = H_KINDS.map(([k, t, c]) => `<button data-k="${k}" aria-pressed="${k === hKind}" style="--c:${c}"><i></i>${esc(t)}</button>`).join('');
+  $('hScore').innerHTML = hGuess ? (hScore.played ? `<span class="hscore">Score: ${hScore.right} of ${hScore.played}</span>` : 'Pick the year for each moment as you scroll.') : '';
+  let out = '', dec = null, side = 0;
+  HISTORY.forEach((e, i) => {
+    if (hKind !== 'all' && e.kind !== hKind && !e.now) return;
+    if (!e.now && !hGuess && hDecade(e.year) !== dec) { dec = hDecade(e.year); out += `<div class="hdec"><span>${dec}</span></div>`; }
+    out += hItem(i, side++ % 2 ? 'r' : 'l');
+  });
+  $('hOut').innerHTML = `<div class="htl js" id="hTl">${out}</div>`;
+  hReveal();
+}
+// Fades cards in as they scroll into view. Anything above the fold or already scrolled past is shown too.
+function hReveal() {
+  $('hTl')?.querySelectorAll('.hit:not(.seen)').forEach(el => { if (el.getBoundingClientRect().top < innerHeight * .92) el.classList.add('seen'); });
+}
+addEventListener('scroll', () => { if (!$('v-history').hidden) hReveal(); }, { passive: true });
 $('hOut').onclick = e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return;
-  if (b.id === 'hPrev') hGo(hIdx - 1, -1);
-  else if (b.id === 'hNext') hGo(hIdx + 1, 1);
-  else if (b.id === 'hAgain') hGo(0, -1);
-  else if (b.dataset.i) hGo(+b.dataset.i, +b.dataset.i > hIdx ? 1 : -1);
-  else if (b.dataset.y) {
-    const ev = hList()[hIdx], key = HISTORY.indexOf(ev), y = +b.dataset.y;
-    hPicked[key] = y; hScore.played++; if (y === ev.year) hScore.right++;
-    renderHistory();
-  }
+  const b = e.target.closest('button[data-y]'); if (!b || b.disabled) return;
+  const i = +b.dataset.i, y = +b.dataset.y;
+  hPicked[i] = y; hScore.played++; if (y === HISTORY[i].year) hScore.right++;
+  const el = b.closest('.hit'); el.outerHTML = hItem(i, el.classList.contains('r') ? 'r' : 'l');
+  $('hTl').querySelector(`[data-hi="${i}"]`).classList.add('seen');
+  $('hScore').innerHTML = `<span class="hscore">Score: ${hScore.right} of ${hScore.played}</span>`;
 };
-$('hKind').onclick = e => { const b = e.target.closest('button'); if (b) { hKind = b.dataset.k; hIdx = 0; renderHistory(1); } };
+$('hKind').onclick = e => { const b = e.target.closest('button'); if (b) { hKind = b.dataset.k; renderHistory(); } };
 $('hGuessBtn').onclick = () => { hGuess = !hGuess; $('hGuessBtn').setAttribute('aria-pressed', hGuess); renderHistory(); };
-let hTouch = null;
-$('hOut').addEventListener('pointerdown', e => { if (e.target.closest('#hSlide')) hTouch = e.clientX; });
-$('hOut').addEventListener('pointerup', e => {
-  if (hTouch == null) return; const dx = e.clientX - hTouch; hTouch = null;
-  if (Math.abs(dx) > 60) hGo(hIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
-});
-document.addEventListener('keydown', e => {
-  if ($('v-history').hidden || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (e.key === 'ArrowRight') hGo(hIdx + 1, 1);
-  if (e.key === 'ArrowLeft') hGo(hIdx - 1, -1);
-});
 async function showHistory() {
-  try { if (!HISTORY) HISTORY = await api('/api/history'); } catch (e) { $('hOut').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; return; }
+  try {
+    if (!HISTORY) HISTORY = await api('/api/history');
+    if (FLAGS.flag_guide) await loadGuide().catch(() => {});
+  } catch (e) { $('hOut').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; return; }
   renderHistory();
 }
 
