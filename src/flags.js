@@ -27,7 +27,7 @@ export const FLAG_DEFS = [
   { key: 'difficulty_easy', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Easy mode', desc: 'Medium is always available.' },
   { key: 'difficulty_hard', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Hard mode', desc: '' },
   { key: 'flag_guide', def: 'on', states: ROLLOUT, group: 'Learn', label: 'Flag guide', desc: 'A searchable page about every flag: what its colours mean, who made it and when.' },
-  { key: 'history', def: 'on', states: ROLLOUT, group: 'Learn', label: 'History timeline', desc: 'A slide-by-slide timeline of LGBTQ+ rights, with a guess-the-year game.' },
+  { key: 'history', def: 'on', states: ROLLOUT, group: 'Learn', label: 'History timeline', desc: 'A scrolling timeline of LGBTQ+ rights, with a guess-the-year game.' },
   { key: 'anti_cheat', def: 'on', states: SWITCH, group: 'Safety', label: 'Hold suspicious runs', desc: 'Keep too-fast or robotic runs off the leaderboards until an admin reviews them. Off: every run counts straight away.' },
 ];
 const DEF = Object.fromEntries(FLAG_DEFS.map(f => [f.key, f]));
