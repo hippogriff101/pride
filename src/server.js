@@ -156,11 +156,13 @@ const providerOk = (c, key) => PROVIDERS[key]?.ready() && (key === 'hca' || flag
 
 function startLogin(c, key) {
   const link = c.req.query('link') === '1';
+  // player=1: an admin email opens the player account its Hack Club sign-in already belongs to, not the shared admin account.
+  const player = key === 'hca' && c.req.query('player') === '1';
   if (!providerOk(c, key)) { console.error(`Sign-in with ${key} not available`); return c.redirect(link ? '/#me' : '/?signin=unavailable'); }
   if (link && !me(c)) return c.redirect('/?signin=expired');
   const state = rid(), verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-  setCookie(c, 'oauth', JSON.stringify({ state, verifier, key, link }), { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
+  setCookie(c, 'oauth', JSON.stringify({ state, verifier, key, link, player }), { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
   return c.redirect(PROVIDERS[key].authorize(state, challenge).toString());
 }
 app.get('/auth/login', c => startLogin(c, 'hca'));
@@ -213,10 +215,12 @@ async function finishLogin(c, key) {
     return c.redirect('/?link=ok#me');
   }
 
-  const isAdminEmail = !!who.email && ADMIN_EMAILS.includes(who.email.toLowerCase());
+  const isAdminEmail = !!who.email && ADMIN_EMAILS.includes(who.email.toLowerCase()) && !saved.player;
+  // An admin asking for their player account only gets one that already exists. New player accounts come from boykisser.gg.
+  if (saved.player && !owner && ADMIN_EMAILS.includes((who.email || '').toLowerCase())) return c.redirect('/?signin=noplayer');
   let u;
   if (isAdminEmail) {
-    // Admins always land in the shared admin account, even if their sign-in also belongs to a player account.
+    // Admin emails land in the shared admin account, even if their sign-in also belongs to a player account (unless player=1).
     u = await one('UPDATE users SET last_seen = now(), is_admin = true WHERE id = $1 RETURNING *', [(await sharedAdmin()).id]);
   } else if (owner) {
     u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name)

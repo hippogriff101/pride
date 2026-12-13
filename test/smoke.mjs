@@ -139,6 +139,11 @@ check('leaderboards tag admins, and there is only one shared admin account', asy
     assert.equal(rows.find(r => r.name === names[playerId])?.admin, false, 'player should not be tagged');
   } finally { await db.end(); }
 });
+check('player sign-in for admins starts safely without Hack Club configured', async () => {
+  const res = await fetch(BASE + '/auth/login?player=1', { redirect: 'manual' });
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('location') || '', /signin=unavailable|hackclub/);
+});
 
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
 {
