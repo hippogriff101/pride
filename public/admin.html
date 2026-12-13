@@ -155,7 +155,7 @@ let searchT;
 async function users() {
   const rows = await api('/api/admin/users?q=' + encodeURIComponent($('search').value));
   $('users').innerHTML = rows.length ? `<table><thead><tr><th>Username</th><th>Email / sign-in</th><th class="n">Runs</th><th class="n">Flagged</th><th>Last seen</th><th></th></tr></thead><tbody>${rows.map(u => `<tr>
-    <td>${u.username ? esc(u.username) : '<span class="muted">no username yet</span>'} ${u.is_admin ? `<span class="tag">${u.shared_admin ? 'shared admin' : 'admin'}</span>` : ''} ${u.banned_at ? `<span class="tag bad">banned</span><br><span class="muted">${esc(u.ban_reason || 'No reason given')}</span>` : ''}</td>
+    <td>${u.username ? esc(u.username) : '<span class="muted">no username yet</span>'} ${u.is_admin ? '<span class="tag">admin</span>' : ''} ${u.banned_at ? `<span class="tag bad">banned</span><br><span class="muted">${esc(u.ban_reason || 'No reason given')}</span>` : ''}</td>
     <td>${esc(u.email || '—')}<br><span class="muted">${esc((u.providers || '').replace('hca', 'Hack Club').replace('boykisser', 'boykisser.gg').replace(',', ' + '))}</span></td>
     <td class="n">${u.runs}</td><td class="n">${u.flagged_runs}</td><td>${ago(u.last_seen)}</td>
     <td><div class="acts">${u.banned_at ? `<button class="btn ok" data-u="${u.id}" data-a="unban">Unban</button>` : `<button class="btn bad" data-ban="${u.id}" data-name="${esc(u.display_name)}">Ban</button>`}
