@@ -139,10 +139,18 @@ check('leaderboards tag admins, and there is only one shared admin account', asy
     assert.equal(rows.find(r => r.name === names[playerId])?.admin, false, 'player should not be tagged');
   } finally { await db.end(); }
 });
-check('player sign-in for admins starts safely without Hack Club configured', async () => {
-  const res = await fetch(BASE + '/auth/login?player=1', { redirect: 'manual' });
-  assert.equal(res.status, 302);
-  assert.match(res.headers.get('location') || '', /signin=unavailable|hackclub/);
+check('shared admin can drop boykisser.gg, since Hack Club admin emails still sign in to it', async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const admin = (await db.query('SELECT id FROM users WHERE shared_admin')).rows[0].id;
+    const sid = 'smoke_' + Date.now().toString(36);
+    await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, [sid, admin]);
+    await db.query(`INSERT INTO identities (user_id, provider, subject) VALUES ($1, 'boykisser', $2)`, [admin, sid]);
+    const res = await fetch(BASE + '/api/me/identities/boykisser/disconnect', { method: 'POST', headers: { cookie: 'sid=' + sid, origin: BASE } });
+    assert.equal(res.status, 200, await res.text());
+    assert.equal((await db.query(`SELECT 1 FROM identities WHERE user_id = $1 AND provider = 'boykisser'`, [admin])).rowCount, 0);
+  } finally { await db.end(); }
 });
 
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
