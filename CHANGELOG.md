@@ -2,6 +2,21 @@
 
 What changed in each release of the Pride flag quiz. Players first, then admins and developers. Versions follow the rules in `AGENTS.md` → Releasing: feature releases bump the minor number, fix releases the patch.
 
+## 1.8.0
+
+**Players**
+- Admins now have a small **admin** tag next to their name on every leaderboard (points, per-quiz and daily).
+
+**Admins**
+- Every email in `ADMIN_EMAILS` signs in to the same admin account. Signing in with Hack Club using a second admin email that has no account of its own opens the existing admin account (the one whose Hack Club email comes first in the list). That account is otherwise ordinary: boykisser.gg, the link bonus and scores all work as usual.
+- The admin log shows which admin email did each action.
+- Set `ADMIN_EMAILS` to both Hack Club emails, the one with the admin account first. There are no new variables.
+
+**Developers**
+- Leaderboard endpoints return an `admin` field on each row.
+- Schema (add-only): `sessions.admin_email` and `admin_log.admin_email`.
+- Staging's database also has an unused `users.shared_admin` column and index, left over from an earlier take on this feature. Production won't get them.
+
 ## 1.7.1
 
 **Players**
