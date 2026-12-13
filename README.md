@@ -41,6 +41,10 @@ The rest of this README covers how it works, for players who want the details an
 
 The **Flags** page (`#flags`) is a searchable guide to every flag in the quiz: what its colours mean, who made it and when, a fun fact for some, and a link to a quiz to test yourself. Search matches names, nicknames ("enby"), years and colour meanings. The text lives in `src/guide.js`, keyed by the flag names in `src/quiz.js`; adding a flag means adding its entry there too (the smoke test checks every flag has one). The `flag_guide` flag (on / admins / off) controls it. API: `GET /api/guide`.
 
+## Queer history
+
+The **History** page (`#history`) is a slide-by-slide timeline of LGBTQ+ rights, from 1791 to today: rights won, people and culture, and setbacks, each filterable. Move with the buttons, the arrow keys, a swipe or the dot track. **Guess the year** hides each year and asks players to pick it from three, keeping a running score in the browser (no points, nothing saved). Moments about a flag link to its page in the flag guide. The text lives in `src/history.js`, oldest first; the smoke test checks the order, that flag links are real, and that no slide's text gives its own year away. The `history` flag (on / admins / off) controls it. API: `GET /api/history`.
+
 ## Difficulty
 
 | | Easy | Medium | Hard |
@@ -92,7 +96,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 

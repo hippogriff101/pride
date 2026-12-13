@@ -11,6 +11,7 @@ import { loadVersion } from './version.js';
 const VERSION = loadVersion(process.cwd());
 import { SCHEMA } from './schema.js';
 import { GUIDE } from './guide.js';
+import { HISTORY } from './history.js';
 
 const env = process.env;
 const BASE_URL = (env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -768,6 +769,13 @@ app.get('/api/guide', c => {
   if (!flag(c, 'flag_guide')) return c.json({ error: 'The flag guide is switched off right now.' }, 403);
   c.header('Cache-Control', 'public, max-age=300');
   return c.json(GUIDE);
+});
+
+// The history timeline. Static too.
+app.get('/api/history', c => {
+  if (!flag(c, 'history')) return c.json({ error: 'The history timeline is switched off right now.' }, 403);
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(HISTORY);
 });
 
 app.get('/healthz', c => c.text('ok'));

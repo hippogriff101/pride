@@ -56,6 +56,17 @@ check('flag guide covers every flag', async () => {
   for (const f of r.json) { assert.ok(f.slug && f.name && f.svg.startsWith('<svg') && f.about, f.name); assert.ok(Array.isArray(f.colours) && f.colours.length, f.name + ' colours'); }
   assert.equal(new Set(r.json.map(f => f.slug)).size, r.json.length, 'slugs are unique');
 });
+check('history timeline is in order and links real flags', async () => {
+  const r = await api('/api/history'); assert.equal(r.status, 200);
+  const slugs = new Set((await api('/api/guide')).json.map(f => f.slug));
+  assert.ok(r.json.length >= 10);
+  r.json.forEach((e, i) => {
+    assert.ok(e.title && e.text && e.place && ['win', 'culture', 'setback'].includes(e.kind), e.title);
+    if (i) assert.ok(e.year >= r.json[i - 1].year, 'oldest first: ' + e.title);
+    if (!e.now) assert.ok(!e.text.includes(String(e.year)), 'text gives away the year: ' + e.title);
+    if (e.flag) assert.ok(slugs.has(e.flag), 'unknown flag ' + e.flag);
+  });
+});
 check('signed-out /api/me is safe', async () => { const r = await api('/api/me'); assert.ok(r.status < 500, `status ${r.status}`); });
 check('admin API needs an admin', async () => { const r = await api('/api/admin/stats'); assert.ok([401, 403].includes(r.status), `status ${r.status}`); });
 check('POST from another origin is refused', async () => {
