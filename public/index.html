@@ -71,6 +71,7 @@ main{padding-bottom:64px}
     <a href="#home" data-v="home">Play</a>
     <a href="#daily" data-v="daily" id="navDaily" hidden>Daily</a>
     <a href="#flags" data-v="flags" id="navFlags" hidden>Flags</a>
+    <a href="#history" data-v="history" id="navHistory" hidden>History</a>
     <a href="#boards" data-v="boards" id="navBoards">Leaderboards</a>
     <a href="#me" data-v="me" id="navMe" hidden>My scores</a>
     <a href="/admin" id="navAdmin" hidden>Admin</a>
@@ -252,6 +253,41 @@ main{padding-bottom:64px}
     <div id="gOne" hidden></div>
   </section>
 
+  <!-- HISTORY -->
+  <style>
+  .hslide{position:relative;overflow:hidden;min-height:330px;display:flex;flex-direction:column;gap:4px;padding:30px 30px 26px;touch-action:pan-y}
+  .hslide::before{content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--k)}
+  .hslide.in{animation:hin .28s ease-out}
+  @keyframes hin{from{opacity:0;transform:translateX(var(--from,18px))}}
+  .k-win{--k:var(--ok1)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--bad)}
+  .hyear{font-size:clamp(60px,11vw,110px);font-weight:700;line-height:.95;color:var(--k);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .hslide h2{margin:10px 0 0;font-size:clamp(22px,3vw,30px);line-height:1.15}
+  .hslide p{margin:6px 0 0;max-width:62ch;font-size:17px}
+  .hslide .gmeta{margin:6px 0 0}
+  .hguess{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+  .hguess .btn{min-width:100px;font-size:20px;font-variant-numeric:tabular-nums}
+  .hguess .btn:disabled{opacity:.5}.hguess .btn.right,.hguess .btn.wrong{opacity:1}
+  #hGuessBtn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+  .hguess .right{background:var(--ok1);border-color:var(--ok1);color:#fff}
+  .hguess .wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+  .hctl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 6px}
+  .hctl .muted{font-variant-numeric:tabular-nums}
+  .htrack{display:flex;gap:2px;overflow-x:auto;padding:8px 2px 10px;scrollbar-width:thin}
+  .htrack button{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:40px;border:0;background:none;padding:2px 2px 4px;border-radius:8px;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+  .htrack button:hover{color:var(--ink)}
+  .htrack button i{width:12px;height:12px;border-radius:50%;background:var(--k);opacity:.45;transition:transform .15s,opacity .15s}
+  .htrack button[aria-current=true]{color:var(--ink);font-weight:700}
+  .htrack button[aria-current=true] i{opacity:1;transform:scale(1.5)}
+  </style>
+  <section id="v-history" hidden>
+    <div class="hero">
+      <div><h1>Queer history</h1><p class="muted">From the first campaigns for gay rights to marriage equality: the fights, the wins and the setbacks that got us here. Use the arrows, your arrow keys or swipe.</p></div>
+      <button class="btn" id="hGuessBtn" aria-pressed="false">🎯 Guess the year</button>
+    </div>
+    <div class="tools"><div class="seg" id="hKind" role="group" aria-label="Show"></div></div>
+    <div id="hOut"></div>
+  </section>
+
   <!-- BOARDS -->
   <style>
   .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 16px}
@@ -362,7 +398,7 @@ main{padding-bottom:64px}
 <footer><div class="wrap">
   <div class="cols">
     <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
-    <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#flags" data-guide-link>Flag guide</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
+    <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#flags" data-guide-link>Flag guide</a></li><li><a href="/#history" data-history-link>Queer history</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
     <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="https://github.com/hippogriff101/pride">Source on GitHub</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
   </div>
   <div class="meta"><span>© <span data-year>2026</span> Freddie · Made for the Hack Club community</span><span id="ver">Version <code>…</code></span></div>
@@ -404,10 +440,11 @@ async function loadMe() {
   $('who').innerHTML = ME
     ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
     : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
-  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily; $('navFlags').hidden = !FLAGS.flag_guide;
+  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily; $('navFlags').hidden = !FLAGS.flag_guide; $('navHistory').hidden = !FLAGS.history;
   document.querySelectorAll('[data-me-link]').forEach(a => a.parentElement.hidden = !ME?.username);
   document.querySelectorAll('[data-admin-link]').forEach(a => a.hidden = !ME?.admin);
   document.querySelectorAll('[data-guide-link]').forEach(a => a.parentElement.hidden = !FLAGS.flag_guide);
+  document.querySelectorAll('[data-history-link]').forEach(a => a.parentElement.hidden = !FLAGS.history);
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
   const notes = [];
   const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.', closed: 'New sign-ups are closed right now. Check back soon.' }[new URLSearchParams(location.search).get('signin')];
@@ -884,10 +921,84 @@ async function renderGuide(slug) {
   if (f) renderGuideOne(f); else renderGuideList();
 }
 
-const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily', 'flags'];
+// ---------- HISTORY ----------
+let HISTORY = null, hKind = 'all', hIdx = 0, hGuess = false;
+const hScore = { right: 0, played: 0 }, hPicked = {}, hChoices = {};
+const H_KINDS = [['all', 'Everything', 'var(--mute)'], ['win', 'Rights won', 'var(--ok1)'], ['culture', 'People & culture', 'var(--acc)'], ['setback', 'Setbacks', 'var(--bad)']];
+const hList = () => HISTORY.filter(e => hKind === 'all' || e.kind === hKind);
+// Two decoy years near the real one, picked once per moment so they don't change on re-render.
+function hOptions(e) {
+  const key = HISTORY.indexOf(e);
+  if (!hChoices[key]) {
+    const others = [...new Set(HISTORY.filter(x => !x.now).map(x => x.year))].filter(y => y !== e.year)
+      .sort((a, b) => Math.abs(a - e.year) - Math.abs(b - e.year)).slice(0, 6).sort(() => Math.random() - .5).slice(0, 2);
+    hChoices[key] = [e.year, ...others].sort(() => Math.random() - .5);
+  }
+  return hChoices[key];
+}
+function renderHistory(dir = 0) {
+  const list = hList(); hIdx = Math.max(0, Math.min(hIdx, list.length - 1));
+  const e = list[hIdx], key = HISTORY.indexOf(e), picked = hPicked[key];
+  const hide = hGuess && !e.now && picked === undefined;
+  const flagF = e.flag && FLAGS.flag_guide ? `<p style="margin-top:12px"><a href="#flags/${esc(e.flag)}">Read about this flag →</a></p>` : '';
+  const kindName = H_KINDS.find(k => k[0] === e.kind)[1];
+  const guess = hGuess && !e.now
+    ? `<div class="hguess" id="hGuess">${hOptions(e).map(y => `<button class="btn ${picked !== undefined ? (y === e.year ? 'right' : y === picked ? 'wrong' : '') : ''}" data-y="${y}" ${picked !== undefined ? 'disabled' : ''}>${y}</button>`).join('')}</div>`
+    : '';
+  const last = hIdx === list.length - 1;
+  $('hKind').innerHTML = H_KINDS.map(([k, t, c]) => `<button data-k="${k}" aria-pressed="${k === hKind}" style="--c:${c}"><i></i>${esc(t)}</button>`).join('');
+  $('hOut').innerHTML = `
+    <article class="panel hslide k-${esc(e.kind)}${dir ? ' in' : ''}" id="hSlide" style="--from:${dir * 18}px" aria-live="polite">
+      <div class="hyear">${hide ? '????' : e.now ? 'Today' : esc(e.year)}</div>
+      ${hide ? '<p class="muted" style="margin:2px 0 0">When did this happen? Pick a year.</p>' : ''}
+      ${guess}
+      <h2>${esc(e.title)}</h2>
+      <div class="gmeta">${e.now ? '' : `<span class="pill">${esc(e.place)}</span>`}<span class="pill" style="--c:var(--k)"><i></i>${esc(kindName)}</span></div>
+      <p>${esc(e.text)}</p>${flagF}
+    </article>
+    <div class="hctl">
+      <button class="btn" id="hPrev" ${hIdx ? '' : 'disabled'}>← Earlier</button>
+      <span class="muted">${hIdx + 1} of ${list.length}${hGuess && hScore.played ? ` · ${hScore.right}/${hScore.played} years right` : ''}</span>
+      ${last ? `<button class="btn pri" id="hAgain">Back to the start ↺</button>` : `<button class="btn pri" id="hNext">Later →</button>`}
+    </div>
+    <nav class="htrack" id="hTrack" aria-label="Timeline">${list.map((x, i) => `<button class="k-${esc(x.kind)}" data-i="${i}" aria-current="${i === hIdx}" title="${esc(x.title)}"><i></i>${hGuess && !x.now && hPicked[HISTORY.indexOf(x)] === undefined ? '?' : x.now ? 'Now' : esc(x.year)}</button>`).join('')}</nav>`;
+  $('hTrack').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+function hGo(i, dir) { const n = hList().length; if (i < 0 || i >= n) return; hIdx = i; renderHistory(dir); }
+$('hOut').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.id === 'hPrev') hGo(hIdx - 1, -1);
+  else if (b.id === 'hNext') hGo(hIdx + 1, 1);
+  else if (b.id === 'hAgain') hGo(0, -1);
+  else if (b.dataset.i) hGo(+b.dataset.i, +b.dataset.i > hIdx ? 1 : -1);
+  else if (b.dataset.y) {
+    const ev = hList()[hIdx], key = HISTORY.indexOf(ev), y = +b.dataset.y;
+    hPicked[key] = y; hScore.played++; if (y === ev.year) hScore.right++;
+    renderHistory();
+  }
+};
+$('hKind').onclick = e => { const b = e.target.closest('button'); if (b) { hKind = b.dataset.k; hIdx = 0; renderHistory(1); } };
+$('hGuessBtn').onclick = () => { hGuess = !hGuess; $('hGuessBtn').setAttribute('aria-pressed', hGuess); renderHistory(); };
+let hTouch = null;
+$('hOut').addEventListener('pointerdown', e => { if (e.target.closest('#hSlide')) hTouch = e.clientX; });
+$('hOut').addEventListener('pointerup', e => {
+  if (hTouch == null) return; const dx = e.clientX - hTouch; hTouch = null;
+  if (Math.abs(dx) > 60) hGo(hIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+});
+document.addEventListener('keydown', e => {
+  if ($('v-history').hidden || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowRight') hGo(hIdx + 1, 1);
+  if (e.key === 'ArrowLeft') hGo(hIdx - 1, -1);
+});
+async function showHistory() {
+  try { if (!HISTORY) HISTORY = await api('/api/history'); } catch (e) { $('hOut').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; return; }
+  renderHistory();
+}
+
+const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily', 'flags', 'history'];
 function route() {
   let [v, a, b] = (location.hash.slice(1) || 'home').split('/');
-  if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide)) v = 'home';
+  if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide) || (v === 'history' && !FLAGS.history)) v = 'home';
   if (ME && !ME.username && v !== 'boards') v = 'welcome';
   if (v === 'welcome' && (!ME || ME.username)) v = 'home';
   if (v !== 'play') stopRun();
@@ -901,6 +1012,7 @@ function route() {
   if (v === 'me') renderMe();
   if (v === 'daily') renderDaily();
   if (v === 'flags') renderGuide(a);
+  if (v === 'history') showHistory();
   if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }
