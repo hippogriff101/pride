@@ -50,6 +50,12 @@ check('quizzes list', async () => {
 check('pages are served', async () => {
   for (const p of ['/', '/admin', '/privacy']) assert.equal((await api(p)).status, 200, p);
 });
+check('flag guide covers every flag', async () => {
+  const r = await api('/api/guide'); assert.equal(r.status, 200);
+  assert.ok(r.json.length >= 20);
+  for (const f of r.json) { assert.ok(f.slug && f.name && f.svg.startsWith('<svg') && f.about, f.name); assert.ok(Array.isArray(f.colours) && f.colours.length, f.name + ' colours'); }
+  assert.equal(new Set(r.json.map(f => f.slug)).size, r.json.length, 'slugs are unique');
+});
 check('signed-out /api/me is safe', async () => { const r = await api('/api/me'); assert.ok(r.status < 500, `status ${r.status}`); });
 check('admin API needs an admin', async () => { const r = await api('/api/admin/stats'); assert.ok([401, 403].includes(r.status), `status ${r.status}`); });
 check('POST from another origin is refused', async () => {
