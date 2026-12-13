@@ -4,6 +4,7 @@
 //   DATABASE_URL=postgres://... node test/smoke.mjs
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 
 if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL to a throwaway Postgres database.'); process.exit(1); }
 const PORT = 3999, BASE = `http://localhost:${PORT}`;
@@ -117,6 +118,39 @@ check('daily leaderboard responds', async () => {
 check('leaderboards respond', async () => {
   assert.equal((await api('/api/leaderboard/points')).status, 200);
   assert.equal((await api('/api/leaderboard/type-all?difficulty=medium')).status, 200);
+});
+check('leaderboards tag admins, and there is only one shared admin account', async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const tag = Date.now().toString(36);
+    const add = async (name, admin, shared) => (await db.query(
+      `INSERT INTO users (display_name, username, is_admin, shared_admin) VALUES ($1, $1, $2, $3) RETURNING id`, [name, admin, shared])).rows[0].id;
+    // The test database may already have a shared admin from an earlier run.
+    const existing = (await db.query('SELECT id FROM users WHERE shared_admin')).rows[0]?.id;
+    const adminId = existing ?? await add('a_' + tag, true, true);
+    await db.query(`UPDATE users SET username = COALESCE(username, 'a_' || $2) WHERE id = $1`, [adminId, tag]);
+    const playerId = await add('p_' + tag, false, false);
+    for (const id of [adminId, playerId]) await db.query(`INSERT INTO bonus_points (user_id, amount, reason) VALUES ($1, 5, 'test')`, [id]);
+    await assert.rejects(db.query(`INSERT INTO users (display_name, is_admin, shared_admin) VALUES ('second', true, true)`), /users_one_shared_admin/);
+    const rows = (await api('/api/leaderboard/points')).json;
+    const names = Object.fromEntries((await db.query('SELECT id, username FROM users WHERE id = ANY($1)', [[adminId, playerId]])).rows.map(r => [r.id, r.username]));
+    assert.equal(rows.find(r => r.name === names[adminId])?.admin, true, 'admin should be tagged');
+    assert.equal(rows.find(r => r.name === names[playerId])?.admin, false, 'player should not be tagged');
+  } finally { await db.end(); }
+});
+check('shared admin can drop boykisser.gg, since Hack Club admin emails still sign in to it', async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const admin = (await db.query('SELECT id FROM users WHERE shared_admin')).rows[0].id;
+    const sid = 'smoke_' + Date.now().toString(36);
+    await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, [sid, admin]);
+    await db.query(`INSERT INTO identities (user_id, provider, subject) VALUES ($1, 'boykisser', $2)`, [admin, sid]);
+    const res = await fetch(BASE + '/api/me/identities/boykisser/disconnect', { method: 'POST', headers: { cookie: 'sid=' + sid, origin: BASE } });
+    assert.equal(res.status, 200, await res.text());
+    assert.equal((await db.query(`SELECT 1 FROM identities WHERE user_id = $1 AND provider = 'boykisser'`, [admin])).rowCount, 0);
+  } finally { await db.end(); }
 });
 
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
