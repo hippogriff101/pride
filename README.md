@@ -69,7 +69,8 @@ Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect,
 - Each sign-in method is stored in `identities` as provider plus the provider's stable ID (`sub`).
 - Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
 - From boykisser.gg we keep only `sub`, never their username, avatar or badges, so the leaderboards only show usernames picked here (boykisser.gg's developer policy forbids leaderboards built from their member data).
-- Admins are recognised by their Hack Club email (`ADMIN_EMAILS`), so connect Hack Club to an account to make it an admin.
+- Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list. A Hack Club sign-in with any other admin email that has no account of its own opens that one. It's an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
+- Admins get a small **admin** tag next to their name on every leaderboard.
 - Players can disconnect a method (keeping at least one) or delete their whole account. The privacy notice is at `/privacy`.
 - The `login_boykisser` flag hides boykisser.gg sign-in. Hack Club sign-in is always available.
 
@@ -168,7 +169,7 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
-| `ADMIN_EMAILS` | Comma-separated emails that become admins when they sign in |
+| `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account here |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
 | `DAILY_SECRET` | Optional but recommended in production. Seeds the daily challenge's flags so they can't be predicted. Falls back to `IP_SALT`, then a fixed default |
 

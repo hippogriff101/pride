@@ -31,6 +31,7 @@ a{color:var(--acc)}
 .notice.bad{border-color:var(--bad);color:var(--bad)}
 .notice.warn{border-color:var(--medium)}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;background:var(--soft);white-space:nowrap;color:var(--ink)}
+.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--mute))}
 .seg{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
 .seg button{border:0;background:none;padding:0 16px;min-height:40px;border-radius:9px;font-weight:500;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
@@ -696,7 +697,9 @@ function finishDaily(res) {
 
 // ---------- BOARDS ----------
 let bTab = 'points', bKind = 'best', bDiff = null;
-const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
+// A player's name on a leaderboard, with a small tag for quiz admins.
+const playerName = r => esc(r.name) + (r.admin ? ' <span class="atag" title="Quiz admin">admin</span>' : '');
+const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
 async function renderBoards(quizId, diff) {
   if (quizId) bTab = 'quiz';
   if (!FLAGS.points) bTab = 'quiz';
@@ -714,7 +717,7 @@ async function renderBoards(quizId, diff) {
   try {
     if (bTab === 'points') {
       const rows = await api('/api/leaderboard/points');
-      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Best runs</th><th class="n">Practice</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${esc(r.name)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
+      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Best runs</th><th class="n">Practice</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
         <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">How points work</summary><ul class="muted">
           <li>Your best run on each quiz counts in full. Replaying can't raise it beyond that quiz's maximum, which is shown on every quiz.</li>
           <li>Practice bonus: every run at 80%+ adds 15% of its points, a bit less each time you repeat the same quiz that day, up to 25 a day.</li>

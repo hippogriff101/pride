@@ -76,7 +76,7 @@ app.use('*', async (c, next) => {
 app.use('*', async (c, next) => {
   const sid = getCookie(c, 'sid');
   if (sid) {
-    const u = await one(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now()`, [sid]);
+    const u = await one(`SELECT u.*, s.admin_email AS session_admin_email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now()`, [sid]);
     if (u) {
       c.set('user', u);
       if (!u.last_seen || Date.now() - new Date(u.last_seen) > 300e3) q('UPDATE users SET last_seen = now() WHERE id = $1', [u.id]).catch(() => {});
@@ -174,6 +174,11 @@ async function awardLinkBonus(userId, c) {
     WHERE NOT EXISTS (SELECT 1 FROM bonus_points WHERE user_id = $1 AND reason = 'link')`, [userId, LINK_BONUS]);
 }
 
+// The admin account that extra admin emails sign in to: the account whose Hack Club email comes first in ADMIN_EMAILS.
+// An account can hold only one Hack Club sign-in, so the other emails are matched here at sign-in instead of being linked.
+const mainAdmin = () => one(`SELECT u.id FROM users u JOIN identities i ON i.user_id = u.id AND i.provider = 'hca'
+  WHERE lower(u.email) = ANY($1) AND u.banned_at IS NULL ORDER BY array_position($1, lower(u.email)), u.id LIMIT 1`, [ADMIN_EMAILS]);
+
 async function finishLogin(c, key) {
   let saved = {};
   try { saved = JSON.parse(getCookie(c, 'oauth') || '{}'); } catch {}
@@ -197,20 +202,24 @@ async function finishLogin(c, key) {
       await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
       await awardLinkBonus(u.id, c);
       if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5 WHERE id = $1',
-        [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email)]);
+        [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email.toLowerCase())]);
     }
     return c.redirect('/?link=ok#me');
   }
 
-  const isAdminEmail = !!who.email && ADMIN_EMAILS.includes(who.email);
+  const adminEmail = who.email && ADMIN_EMAILS.includes(who.email.toLowerCase()) ? who.email.toLowerCase() : null;
+  // An admin email with no account of its own opens the main admin account, so every admin email signs in to the same one.
+  const admin = !owner && adminEmail ? await mainAdmin() : null;
   let u;
   if (owner) {
     u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name), is_admin = is_admin OR $4
-      WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, isAdminEmail]);
+      WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, !!adminEmail]);
+  } else if (admin) {
+    u = await one('UPDATE users SET last_seen = now(), is_admin = true WHERE id = $1 RETURNING *', [admin.id]);
   } else {
-    if (!resolveFlags(await loadFlags(q), { is_admin: isAdminEmail }).signups) return c.redirect('/?signin=closed');
+    if (!resolveFlags(await loadFlags(q), { is_admin: !!adminEmail }).signups) return c.redirect('/?signin=closed');
     u = await one(`INSERT INTO users (hca_id, email, first_name, display_name, is_admin) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [key === 'hca' ? who.subject : null, who.email, who.firstName, (who.firstName || 'Player').slice(0, 40), isAdminEmail]);
+      [key === 'hca' ? who.subject : null, who.email, who.firstName, (who.firstName || 'Player').slice(0, 40), !!adminEmail]);
     await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
     const refCode = getCookie(c, 'ref');
     if (refCode) {
@@ -220,7 +229,7 @@ async function finishLogin(c, key) {
   }
   deleteCookie(c, 'ref', { path: '/' });
   const sid = rid();
-  await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '30 days')`, [sid, u.id]);
+  await q(`INSERT INTO sessions (id, user_id, expires_at, admin_email) VALUES ($1, $2, now() + interval '30 days', $3)`, [sid, u.id, adminEmail]);
   await q(`INSERT INTO events (user_id, kind) VALUES ($1, $2)`, [u.id, 'login:' + key]);
   setCookie(c, 'sid', sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
   return c.redirect(u.username ? '/' : '/#welcome');
@@ -369,7 +378,7 @@ app.get('/api/leaderboard/points', async c => {
     quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
     practice AS (SELECT user_id, SUM(practice)::int AS pts FROM runs WHERE status = 'finished' AND NOT flagged AND user_id IS NOT NULL GROUP BY user_id),
     bonus AS (${BONUS_OK})
-    SELECT ${NAME} AS name, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
+    SELECT ${NAME} AS name, u.is_admin AS admin, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
       COALESCE(pr.pts, 0) AS practice_points, COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
     FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
     WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0)
@@ -400,7 +409,7 @@ app.get('/api/leaderboard/daily', async c => {
   if (!flag(c, 'leaderboards')) return c.json({ error: 'This leaderboard is switched off right now.' }, 403);
   const asked = c.req.query('day'), day = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') && asked <= today() ? asked : today();
   const limit = Math.min(50, Math.max(1, +c.req.query('limit') || 50));
-  const rows = (await q(`SELECT ${NAME} AS name, r.score, r.duration_ms ${DAILY_BOARD} ORDER BY r.score DESC, r.duration_ms ASC LIMIT $2`, [day, limit])).rows;
+  const rows = (await q(`SELECT ${NAME} AS name, u.is_admin AS admin, r.score, r.duration_ms ${DAILY_BOARD} ORDER BY r.score DESC, r.duration_ms ASC LIMIT $2`, [day, limit])).rows;
   return c.json({ day, number: dailyNumber(day), rows });
 });
 
@@ -425,7 +434,7 @@ app.get('/api/leaderboard/:quiz', async c => {
   const diff = diffOf(c.req.query('difficulty')).id;
   const limit = Math.min(50, Math.max(1, +c.req.query('limit') || 50));
   const rows = (await q(`
-    SELECT ${NAME} AS name, b.score, b.duration_ms, b.points FROM (
+    SELECT ${NAME} AS name, u.is_admin AS admin, b.score, b.duration_ms, b.points FROM (
       ${BEST_PER_USER} ${speed ? 'AND r.score = 100' : ''}
       ORDER BY r.user_id, ${speed ? 'r.duration_ms ASC' : 'r.score DESC, r.duration_ms ASC'}) b
     JOIN users u ON u.id = b.user_id
@@ -625,8 +634,9 @@ app.post('/api/runs/:id/answer', async c => {
 });
 
 // ---------- admin ----------
-const audit = (adminId, action, targetUser, detail) =>
-  q('INSERT INTO admin_log (admin_id, action, target_user_id, detail) VALUES ($1, $2, $3, $4)', [adminId, action, targetUser, detail || null]);
+const audit = (c, action, targetUser, detail) =>
+  q('INSERT INTO admin_log (admin_id, admin_email, action, target_user_id, detail) VALUES ($1, $2, $3, $4, $5)',
+    [me(c).id, me(c).session_admin_email || null, action, targetUser, detail || null]);
 
 app.get('/api/admin/stats', async c => {
   const r = needAdmin(c); if (r) return r;
@@ -681,7 +691,7 @@ app.post('/api/admin/users/:id/:action', async c => {
   else if (action === 'reset-username') await q('UPDATE users SET username = NULL, username_changed_at = NULL WHERE id = $1', [id]);
   else if (action === 'wipe-scores') await q(`UPDATE runs SET status = 'removed' WHERE user_id = $1 AND status = 'finished'`, [id]);
   else return c.json({ error: 'Unknown action' }, 400);
-  await audit(me(c).id, action, id, reason);
+  await audit(c, action, id, reason);
   return c.json({ ok: true });
 });
 
@@ -703,7 +713,7 @@ app.post('/api/admin/runs/:id/:action', async c => {
   if (action === 'approve') await q('UPDATE runs SET flagged = false, reviewed = true WHERE id = $1', [id]);
   else if (action === 'remove') await q(`UPDATE runs SET status = 'removed', reviewed = true WHERE id = $1`, [id]);
   else return c.json({ error: 'Unknown action' }, 400);
-  await audit(me(c).id, 'run-' + action, run.user_id, id);
+  await audit(c, 'run-' + action, run.user_id, id);
   return c.json({ ok: true });
 });
 
@@ -719,7 +729,7 @@ app.post('/api/admin/flags/:key', async c => {
   if (!isAllowed(key, state)) return c.json({ error: `That flag can't be set to "${state}".` }, 400);
   await q(`INSERT INTO flags (key, state, updated_by) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET state = $2, updated_by = $3, updated_at = now()`, [key, state, me(c).id]);
   clearFlagCache();
-  await audit(me(c).id, 'flag', null, `${key} → ${state}`);
+  await audit(c, 'flag', null, `${key} → ${state}`);
   return c.json({ ok: true });
 });
 
@@ -740,13 +750,13 @@ app.post('/api/admin/bonus/:id/:action', async c => {
   // A referral pays both people, so approve or revoke the pair together.
   await q(`UPDATE bonus_points SET status = $3 WHERE (id = $1) OR (user_id = $2 AND ref_user_id = $4 AND reason IN ('referral', 'welcome'))
     OR (user_id = $4 AND ref_user_id = $2 AND reason IN ('referral', 'welcome'))`, [b.id, b.user_id, action === 'approve' ? 'ok' : 'revoked', b.ref_user_id]);
-  await audit(me(c).id, 'bonus-' + action, b.user_id, `${b.reason} #${b.id}`);
+  await audit(c, 'bonus-' + action, b.user_id, `${b.reason} #${b.id}`);
   return c.json({ ok: true });
 });
 
 app.get('/api/admin/log', async c => {
   const r = needAdmin(c); if (r) return r;
-  const rows = (await q(`SELECT l.action, l.detail, l.created_at, COALESCE(a.username, a.first_name) AS admin, COALESCE(t.username, 'player' || t.id) AS target
+  const rows = (await q(`SELECT l.action, l.detail, l.created_at, COALESCE(l.admin_email, a.username, a.first_name) AS admin, COALESCE(t.username, 'player' || t.id) AS target
     FROM admin_log l LEFT JOIN users a ON a.id = l.admin_id LEFT JOIN users t ON t.id = l.target_user_id
     ORDER BY l.created_at DESC LIMIT 50`)).rows;
   return c.json(rows);

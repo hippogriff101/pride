@@ -113,4 +113,9 @@ CREATE TABLE IF NOT EXISTS flags (
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS daily_day date;
 CREATE UNIQUE INDEX IF NOT EXISTS runs_daily_once ON runs (user_id, daily_day) WHERE daily_day IS NOT NULL AND user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS runs_daily_board ON runs (daily_day, status, flagged) WHERE daily_day IS NOT NULL;
+
+-- Every email in ADMIN_EMAILS can sign in to the same admin account. The session and the admin log
+-- remember which admin email it was, so the log still says who did what.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS admin_email text;
+ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS admin_email text;
 `;

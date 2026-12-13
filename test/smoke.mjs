@@ -4,6 +4,7 @@
 //   DATABASE_URL=postgres://... node test/smoke.mjs
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 
 if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL to a throwaway Postgres database.'); process.exit(1); }
 const PORT = 3999, BASE = `http://localhost:${PORT}`;
@@ -117,6 +118,20 @@ check('daily leaderboard responds', async () => {
 check('leaderboards respond', async () => {
   assert.equal((await api('/api/leaderboard/points')).status, 200);
   assert.equal((await api('/api/leaderboard/type-all?difficulty=medium')).status, 200);
+});
+check('leaderboards tag admins', async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const tag = Date.now().toString(36);
+    const add = async (name, admin) => (await db.query(
+      `INSERT INTO users (display_name, username, is_admin) VALUES ($1, $1, $2) RETURNING id`, [name, admin])).rows[0].id;
+    const adminId = await add('a_' + tag, true), playerId = await add('p_' + tag, false);
+    for (const id of [adminId, playerId]) await db.query(`INSERT INTO bonus_points (user_id, amount, reason) VALUES ($1, 5, 'test')`, [id]);
+    const rows = (await api('/api/leaderboard/points')).json;
+    assert.equal(rows.find(r => r.name === 'a_' + tag)?.admin, true, 'admin should be tagged');
+    assert.equal(rows.find(r => r.name === 'p_' + tag)?.admin, false, 'player should not be tagged');
+  } finally { await db.end(); }
 });
 
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
