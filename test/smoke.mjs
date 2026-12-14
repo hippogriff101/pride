@@ -53,7 +53,7 @@ check('pages are served', async () => {
 check('flag guide covers every flag', async () => {
   const r = await api('/api/guide'); assert.equal(r.status, 200);
   assert.ok(r.json.length >= 20);
-  for (const f of r.json) { assert.ok(f.slug && f.name && f.svg.startsWith('<svg') && f.about, f.name); assert.ok(Array.isArray(f.colours) && f.colours.length, f.name + ' colours'); }
+  for (const f of r.json) { assert.ok(f.slug && f.name && f.svg.startsWith('<svg') && f.means, f.name + ' says what it means'); assert.ok(Array.isArray(f.colours) && f.colours.length, f.name + ' colours'); }
   assert.equal(new Set(r.json.map(f => f.slug)).size, r.json.length, 'slugs are unique');
 });
 check('history timeline is in order and links real flags', async () => {
