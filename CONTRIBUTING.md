@@ -30,7 +30,7 @@ your fork ──PR──▶ staging ──release PR (maintainer)──▶ main
 
 - **Schema changes are add-only.** `src/schema.js` runs on every boot against the live database, so never drop or rename a table or column. CI fails on `DROP` or `RENAME`.
 - **Points formula:** if you change it in `src/points.js`, bump `POINTS_VERSION` so finished runs are re-scored.
-- **Flags:** new flags go in `RAW` in `src/quiz.js` (see README → Adding flags).
+- **Flags:** new flags go in `RAW` in `src/quiz.js`, with an entry in `src/guide.js` for the flag guide (see README → Adding flags).
 - **Anti-cheat:** the browser must never learn flag IDs or answers. Keep checking answers on the server.
 - Don't add secrets, real player data or `.env` files to commits.
 

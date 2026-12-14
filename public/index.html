@@ -70,6 +70,8 @@ main{padding-bottom:64px}
   <nav class="main" aria-label="Main">
     <a href="#home" data-v="home">Play</a>
     <a href="#daily" data-v="daily" id="navDaily" hidden>Daily</a>
+    <a href="#flags" data-v="flags" id="navFlags" hidden>Flags</a>
+    <a href="#history" data-v="history" id="navHistory" hidden>History</a>
     <a href="#boards" data-v="boards" id="navBoards">Leaderboards</a>
     <a href="#me" data-v="me" id="navMe" hidden>My scores</a>
     <a href="/admin" id="navAdmin" hidden>Admin</a>
@@ -219,6 +221,91 @@ main{padding-bottom:64px}
     <div id="stage"></div>
   </section>
 
+  <!-- FLAG GUIDE -->
+  <style>
+  .gsearch{flex:1 1 260px;font-size:17px;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+  .ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+  .gcard{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink);transition:transform .12s,box-shadow .12s}
+  .gcard:hover{transform:translateY(-2px);box-shadow:0 10px 24px -16px #0007}
+  .gcard svg{display:block;width:100%;aspect-ratio:3/2}
+  .gcard span{padding:9px 12px 11px;font-weight:500;line-height:1.25}
+  .gcard small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+  .gflag{border-radius:14px;overflow:hidden;box-shadow:0 14px 40px -18px #0008}
+  .gflag svg{display:block;width:100%;aspect-ratio:3/2}
+  .gmeta{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+  .gcols{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .gcols li{display:flex;gap:12px;align-items:center}
+  .gcols i{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--c)}
+  .gmeans{margin:0;font-size:17px;line-height:1.5}.gmeans b{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-bottom:2px}
+  .gfact{margin:16px 0 0;padding:12px 16px;border-radius:12px;background:var(--soft)}
+  .gfact b{display:block;font-size:13px;color:var(--acc)}
+  .gnav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:18px}
+  </style>
+  <section id="v-flags" hidden>
+    <div id="gListView">
+      <div class="hero"><div><h1>Flag guide</h1><p class="muted">Every flag in the quiz: what its colours mean, who made it and when. Learn one, then see if you can spot it.</p></div>
+        <button class="btn" id="gRandom">🎲 Surprise me</button></div>
+      <div class="tools">
+        <input class="gsearch" id="gSearch" type="search" placeholder="Search, e.g. enby, ace or 1999" aria-label="Search flags" autocomplete="off">
+        <div class="seg" id="gSet" role="group" aria-label="Group"></div>
+      </div>
+      <div id="gList"></div>
+    </div>
+    <div id="gOne" hidden></div>
+  </section>
+
+  <!-- HISTORY -->
+  <style>
+  .htl{position:relative;margin:22px 0 10px;padding:6px 0 10px}
+  .htl::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;border-radius:4px;background:linear-gradient(#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
+  .hdec{position:relative;display:flex;justify-content:center;margin:26px 0 14px}
+  .hdec span{position:relative;padding:4px 14px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+  .hdec:first-child{margin-top:0}
+  .hit{position:relative;width:50%;padding:0 34px 0 0;margin:0 0 18px}
+  .hit.r{margin-left:50%;padding:0 0 0 34px}
+  .hit::before{content:"";position:absolute;top:22px;right:-9px;width:18px;height:18px;border-radius:50%;background:var(--k);border:4px solid var(--bg);box-sizing:border-box;z-index:1}
+  .hit.r::before{right:auto;left:-9px}
+  .hit::after{content:"";position:absolute;top:30px;right:9px;width:25px;height:2px;background:var(--k);opacity:.5}
+  .hit.r::after{right:auto;left:9px}
+  .hcard{position:relative;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--k);border-radius:16px;padding:14px 18px 16px}
+  .hcard .yr{font-size:32px;font-weight:700;line-height:1;color:var(--k);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .hcard h3{margin:6px 0 0;font-size:19px;line-height:1.2}
+  .hcard .gmeta{margin:8px 0 0}
+  .hcard p{margin:8px 0 0}
+  .hcard .hflag{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500;text-decoration:none}
+  .hcard .hflag svg{width:42px;aspect-ratio:3/2;border-radius:5px;box-shadow:0 1px 0 var(--line)}
+  .hcard .hflag:hover span{text-decoration:underline}
+  .hit.now{width:auto;margin:30px auto 0;max-width:620px;padding:0}
+  .hit.now::before,.hit.now::after{display:none}
+  .hit.now .hcard{text-align:center;border-top:0;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(90deg,#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982) border-box;border:3px solid transparent}
+  .htl.js .hit{opacity:0;transform:translateY(18px);transition:opacity .45s ease-out,transform .45s ease-out}
+  .htl.js .hit.seen{opacity:1;transform:none}
+  .k-win{--k:var(--ok1)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--bad)}
+  .hguess{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .hguess .btn{min-height:40px;padding:0 14px;font-variant-numeric:tabular-nums}
+  .hguess .btn:disabled{opacity:.5}.hguess .btn.right,.hguess .btn.wrong{opacity:1}
+  .hguess .right{background:var(--ok1);border-color:var(--ok1);color:#fff}
+  .hguess .wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+  #hGuessBtn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+  .hscore{font-weight:500;color:var(--acc)}
+  @media(max-width:760px){
+    .htl::before{left:11px}
+    .hdec{justify-content:flex-start}
+    .hit,.hit.r{width:auto;margin-left:0;padding:0 0 0 40px}
+    .hit::before,.hit.r::before{left:2px;right:auto}
+    .hit::after,.hit.r::after{left:20px;right:auto;width:20px}
+    .hit.now{padding:0}
+  }
+  </style>
+  <section id="v-history" hidden>
+    <div class="hero">
+      <div><h1>Queer history</h1><p class="muted">From the first campaigns for gay rights to marriage equality: the fights, the wins and the setbacks that got us here. Scroll down through time.</p></div>
+      <div class="diffbox"><button class="btn" id="hGuessBtn" aria-pressed="false">🎯 Guess the year</button><small id="hScore"></small></div>
+    </div>
+    <div class="tools"><div class="seg" id="hKind" role="group" aria-label="Show"></div></div>
+    <div id="hOut"></div>
+  </section>
+
   <!-- BOARDS -->
   <style>
   .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 16px}
@@ -329,7 +416,7 @@ main{padding-bottom:64px}
 <footer><div class="wrap">
   <div class="cols">
     <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
-    <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
+    <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#flags" data-guide-link>Flag guide</a></li><li><a href="/#history" data-history-link>Queer history</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
     <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="https://github.com/hippogriff101/pride">Source on GitHub</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
   </div>
   <div class="meta"><span>© <span data-year>2026</span> Freddie · Made for the Hack Club community</span><span id="ver">Version <code>…</code></span></div>
@@ -371,9 +458,11 @@ async function loadMe() {
   $('who').innerHTML = ME
     ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
     : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
-  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily;
+  $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily; $('navFlags').hidden = !FLAGS.flag_guide; $('navHistory').hidden = !FLAGS.history;
   document.querySelectorAll('[data-me-link]').forEach(a => a.parentElement.hidden = !ME?.username);
   document.querySelectorAll('[data-admin-link]').forEach(a => a.hidden = !ME?.admin);
+  document.querySelectorAll('[data-guide-link]').forEach(a => a.parentElement.hidden = !FLAGS.flag_guide);
+  document.querySelectorAll('[data-history-link]').forEach(a => a.parentElement.hidden = !FLAGS.history);
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
   const notes = [];
   const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.', closed: 'New sign-ups are closed right now. Check back soon.' }[new URLSearchParams(location.search).get('signin')];
@@ -806,10 +895,121 @@ function renderInvite() {
 }
 
 // ---------- ROUTER ----------
-const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily'];
+// ---------- FLAG GUIDE ----------
+let GUIDE = null, gSet = 'all';
+const G_SETS = [['all', 'All'], ['s', 'Sexuality & romance'], ['g', 'Gender & sex'], ['c', 'Rainbow & community']];
+const gNorm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+const gText = f => gNorm([f.name, ...f.aliases, f.by, f.year, f.means, f.about, ...(f.colours || []).map(c => c[1])].join(' '));
+async function loadGuide() { if (!GUIDE) GUIDE = await api('/api/guide'); return GUIDE; }
+function renderGuideList() {
+  const qy = gNorm($('gSearch').value);
+  const list = GUIDE.filter(f => (gSet === 'all' || f.set === gSet) && (!qy || qy.split(' ').every(w => gText(f).includes(w))));
+  $('gSet').innerHTML = G_SETS.map(([k, t]) => `<button data-s="${k}" aria-pressed="${k === gSet}">${esc(t)}</button>`).join('');
+  $('gList').innerHTML = list.length
+    ? `<div class="ggrid">${list.map(f => `<a class="gcard" href="#flags/${esc(f.slug)}">${f.svg}<span>${esc(f.name)}<small>${f.year ? esc(f.year) + ' · ' : ''}${esc(f.setName)}</small></span></a>`).join('')}</div>`
+    : `<div class="empty">No flags match "${esc($('gSearch').value)}". Try a nickname like "enby" or "ace", or a year.</div>`;
+}
+$('gSearch').oninput = () => renderGuideList();
+$('gSet').onclick = e => { const b = e.target.closest('button'); if (b) { gSet = b.dataset.s; renderGuideList(); } };
+$('gRandom').onclick = () => { const f = GUIDE[Math.floor(Math.random() * GUIDE.length)]; location.hash = '#flags/' + f.slug; };
+function renderGuideOne(f) {
+  const i = GUIDE.indexOf(f), prev = GUIDE[(i - 1 + GUIDE.length) % GUIDE.length], next = GUIDE[(i + 1) % GUIDE.length];
+  const quiz = QUIZZES.find(q => q.id === 'name-' + f.set && q.enabled) || QUIZZES.find(q => q.id === 'find-' + f.set && q.enabled);
+  const nick = f.aliases.filter(a => gNorm(a) !== gNorm(f.name)).slice(0, 4);
+  $('gOne').innerHTML = `<a class="back" href="#flags">← All flags</a>
+    <div class="detail">
+      <div class="gflag">${f.svg}</div>
+      <div class="panel">
+        <h1>${esc(f.name)}</h1>
+        <div class="gmeta"><span class="pill">${esc(f.setName)}</span>${f.year ? `<span class="pill">${esc(f.year)}</span>` : ''}${f.by ? `<span class="pill">By ${esc(f.by)}</span>` : ''}</div>
+        <p class="gmeans"><b>What it means</b>${esc(f.means)}</p>
+        ${f.about ? `<p>${esc(f.about)}</p>` : ''}
+        ${nick.length ? `<p class="muted" style="font-size:14px">Also known as: ${nick.map(esc).join(', ')}</p>` : ''}
+        <h2 style="margin-top:18px">What the colours mean</h2>
+        <ul class="gcols">${(f.colours || []).map(([c, m]) => `<li><i style="--c:#${esc(c)}"></i><span>${esc(m)}</span></li>`).join('')}</ul>
+        ${f.fact ? `<p class="gfact"><b>Did you know?</b>${esc(f.fact)}</p>` : ''}
+        ${quiz ? `<div class="startrow"><a class="btn pri" href="#quiz/${esc(quiz.id)}">Test yourself: ${esc(quiz.short)} →</a></div>` : ''}
+      </div>
+    </div>
+    <div class="gnav"><a class="btn" href="#flags/${esc(prev.slug)}">← ${esc(prev.name)}</a><a class="btn" href="#flags/${esc(next.slug)}">${esc(next.name)} →</a></div>`;
+}
+async function renderGuide(slug) {
+  try { await loadGuide(); } catch (e) { $('gList').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; $('gListView').hidden = false; $('gOne').hidden = true; return; }
+  const f = slug && GUIDE.find(x => x.slug === slug);
+  $('gListView').hidden = !!f; $('gOne').hidden = !f;
+  if (f) renderGuideOne(f); else renderGuideList();
+}
+
+// ---------- HISTORY ----------
+// A vertical timeline: a line down the page, decade markers, and moments alternating sides.
+let HISTORY = null, hKind = 'all', hGuess = false;
+const hScore = { right: 0, played: 0 }, hPicked = {}, hChoices = {};
+const H_KINDS = [['all', 'Everything', 'var(--mute)'], ['win', 'Rights won', 'var(--ok1)'], ['culture', 'People & culture', 'var(--acc)'], ['setback', 'Setbacks', 'var(--bad)']];
+// Two decoy years near the real one, picked once per moment so they don't change on re-render.
+function hOptions(i) {
+  const e = HISTORY[i];
+  if (!hChoices[i]) {
+    const others = [...new Set(HISTORY.filter(x => !x.now).map(x => x.year))].filter(y => y !== e.year)
+      .sort((a, b) => Math.abs(a - e.year) - Math.abs(b - e.year)).slice(0, 6).sort(() => Math.random() - .5).slice(0, 2);
+    hChoices[i] = [e.year, ...others].sort(() => Math.random() - .5);
+  }
+  return hChoices[i];
+}
+const hDecade = y => Math.floor(y / 10) * 10 + 's';
+function hItem(i, side) {
+  const e = HISTORY[i], picked = hPicked[i], hide = hGuess && !e.now && picked === undefined;
+  const kindName = H_KINDS.find(k => k[0] === e.kind)[1];
+  const g = e.flag && FLAGS.flag_guide && GUIDE?.find(f => f.slug === e.flag);
+  const guess = hGuess && !e.now
+    ? `<div class="hguess">${hOptions(i).map(y => `<button class="btn ${picked !== undefined ? (y === e.year ? 'right' : y === picked ? 'wrong' : '') : ''}" data-i="${i}" data-y="${y}" ${picked !== undefined ? 'disabled' : ''}>${y}</button>`).join('')}</div>`
+    : '';
+  return `<div class="hit ${e.now ? 'now' : side} k-${esc(e.kind)}" data-hi="${i}"><article class="hcard">
+    <div class="yr">${e.now ? 'Today' : hide ? '????' : esc(e.year)}</div>${guess}
+    <h3>${esc(e.title)}</h3>
+    ${e.now ? '' : `<div class="gmeta"><span class="pill">${esc(e.place)}</span><span class="pill" style="--c:var(--k)"><i></i>${esc(kindName)}</span></div>`}
+    <p>${esc(e.text)}</p>
+    ${g ? `<a class="hflag" href="#flags/${esc(g.slug)}">${g.svg}<span>Read about the ${esc(g.name.toLowerCase())} flag →</span></a>` : ''}
+  </article></div>`;
+}
+function renderHistory() {
+  $('hKind').innerHTML = H_KINDS.map(([k, t, c]) => `<button data-k="${k}" aria-pressed="${k === hKind}" style="--c:${c}"><i></i>${esc(t)}</button>`).join('');
+  $('hScore').innerHTML = hGuess ? (hScore.played ? `<span class="hscore">Score: ${hScore.right} of ${hScore.played}</span>` : 'Pick the year for each moment as you scroll.') : '';
+  let out = '', dec = null, side = 0;
+  HISTORY.forEach((e, i) => {
+    if (hKind !== 'all' && e.kind !== hKind && !e.now) return;
+    if (!e.now && !hGuess && hDecade(e.year) !== dec) { dec = hDecade(e.year); out += `<div class="hdec"><span>${dec}</span></div>`; }
+    out += hItem(i, side++ % 2 ? 'r' : 'l');
+  });
+  $('hOut').innerHTML = `<div class="htl js" id="hTl">${out}</div>`;
+  hReveal();
+}
+// Fades cards in as they scroll into view. Anything above the fold or already scrolled past is shown too.
+function hReveal() {
+  $('hTl')?.querySelectorAll('.hit:not(.seen)').forEach(el => { if (el.getBoundingClientRect().top < innerHeight * .92) el.classList.add('seen'); });
+}
+addEventListener('scroll', () => { if (!$('v-history').hidden) hReveal(); }, { passive: true });
+$('hOut').onclick = e => {
+  const b = e.target.closest('button[data-y]'); if (!b || b.disabled) return;
+  const i = +b.dataset.i, y = +b.dataset.y;
+  hPicked[i] = y; hScore.played++; if (y === HISTORY[i].year) hScore.right++;
+  const el = b.closest('.hit'); el.outerHTML = hItem(i, el.classList.contains('r') ? 'r' : 'l');
+  $('hTl').querySelector(`[data-hi="${i}"]`).classList.add('seen');
+  $('hScore').innerHTML = `<span class="hscore">Score: ${hScore.right} of ${hScore.played}</span>`;
+};
+$('hKind').onclick = e => { const b = e.target.closest('button'); if (b) { hKind = b.dataset.k; renderHistory(); } };
+$('hGuessBtn').onclick = () => { hGuess = !hGuess; $('hGuessBtn').setAttribute('aria-pressed', hGuess); renderHistory(); };
+async function showHistory() {
+  try {
+    if (!HISTORY) HISTORY = await api('/api/history');
+    if (FLAGS.flag_guide) await loadGuide().catch(() => {});
+  } catch (e) { $('hOut').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; return; }
+  renderHistory();
+}
+
+const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily', 'flags', 'history'];
 function route() {
   let [v, a, b] = (location.hash.slice(1) || 'home').split('/');
-  if (!VIEWS.includes(v)) v = 'home';
+  if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide) || (v === 'history' && !FLAGS.history)) v = 'home';
   if (ME && !ME.username && v !== 'boards') v = 'welcome';
   if (v === 'welcome' && (!ME || ME.username)) v = 'home';
   if (v !== 'play') stopRun();
@@ -822,6 +1022,8 @@ function route() {
   if (v === 'boards') renderBoards(a, b);
   if (v === 'me') renderMe();
   if (v === 'daily') renderDaily();
+  if (v === 'flags') renderGuide(a);
+  if (v === 'history') showHistory();
   if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }

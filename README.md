@@ -37,6 +37,14 @@ The rest of this README covers how it works, for players who want the details an
 - **Colour builder**: rebuild 10 flags stripe by stripe from a palette
 - **Daily challenge**: 10 name-the-flag questions, the same for everyone each day (see below)
 
+## Flag guide
+
+The **Flags** page (`#flags`) is a searchable guide to every flag in the quiz: what its colours mean, who made it and when, a fun fact for some, and a link to a quiz to test yourself. Search matches names, nicknames ("enby"), years and colour meanings. The text lives in `src/guide.js`, keyed by the flag names in `src/quiz.js`; adding a flag means adding its entry there too (the smoke test checks every flag has one). The `flag_guide` flag (on / admins / off) controls it. API: `GET /api/guide`.
+
+## Queer history
+
+The **History** page (`#history`) is a vertical timeline of LGBTQ+ rights, from 1791 to today: a rainbow line down the page with decade markers, and moments alternating sides and fading in as you scroll. Filter by rights won, people and culture, or setbacks. **Guess the year** hides each year (and the decade markers) and asks players to pick it from three, keeping a running score in the browser (no points, nothing saved). Moments about a flag link to its page in the flag guide. The text lives in `src/history.js`, oldest first; the smoke test checks the order, that flag links are real, and that no slide's text gives its own year away. The `history` flag (on / admins / off) controls it. API: `GET /api/history`.
+
 ## Difficulty
 
 | | Easy | Medium | Hard |
@@ -88,7 +96,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
@@ -201,4 +209,4 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request into `sta
 
 ## Adding flags
 
-Flags live in `RAW` in `src/quiz.js` as `[name, set, stripes, extra, aliases]`. Stripes are hex colours from top to bottom, and `'D60270*2'` makes a stripe twice as tall. `set` is `s`, `g` or `c`. `extra` draws the Progress chevron, the Demisexual triangle or the Intersex ring. `aliases` are the extra answers accepted in typing mode.
+Flags live in `RAW` in `src/quiz.js` as `[name, set, stripes, extra, aliases]`. Stripes are hex colours from top to bottom, and `'D60270*2'` makes a stripe twice as tall. `set` is `s`, `g` or `c`. `extra` draws the Progress chevron, the Demisexual triangle or the Intersex ring. `aliases` are the extra answers accepted in typing mode. Then add the flag's entry to `src/guide.js`: what it means, what its colours stand for, and who made it and when, if that's known.
