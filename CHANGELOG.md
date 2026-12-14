@@ -2,6 +2,22 @@
 
 What changed in each release of the Pride flag quiz. Players first, then admins and developers. Versions follow the rules in `AGENTS.md` → Releasing: feature releases bump the minor number, fix releases the patch.
 
+## 1.9.0
+
+**Players**
+- **Flags page.** A searchable guide to every flag in the quiz: what its colours mean, who made it and when, and a link to test yourself. Search works on names, nicknames ("enby"), years and colour meanings.
+- **History timeline.** A scrolling timeline of LGBTQ+ rights from 1791 to today, with filters for rights won, people and culture, and setbacks. Moments about a flag link to its page in the guide.
+- **Guess the year.** Turn it on in the timeline to hide each year and pick it from three. It's just for fun: no points, and nothing is saved.
+
+**Admins**
+- Two new flags under **Learn**: `flag_guide` and `history` (on / admins / off). Both default to **on**, so the Flags and History pages go live for everyone when this deploys. Set them to admins or off first if you don't want that.
+- There are no new variables.
+
+**Developers**
+- New endpoints: `GET /api/guide` and `GET /api/history`. Both return static JSON (cached for 5 minutes) and a 403 when their flag is off.
+- Adding a flag now also means adding its entry to `src/guide.js`. The smoke test checks that every flag has one.
+- No schema changes.
+
 ## 1.8.0
 
 **Players**
