@@ -97,7 +97,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Slack: messages to players. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
@@ -143,17 +143,26 @@ A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). Wit
 
 - **Admin channel** (`SLACK_ADMIN_CHANNEL`): a note when a new build goes live (once per commit) and a digest just after 00:00 UTC for the day that ended: active players, sign-ups, runs, dailies played, visitors, flagged runs waiting and Slack DMs sent.
 - **Players** are matched by the Slack member ID that Hack Club Auth gives at sign-in (`users.slack_id`). The bot never looks anyone up by email. Players can't message the bot: its Messages tab is read-only.
+- **Messages to players** go out at 18:00 UTC (`SLACK_REMINDER_HOUR_UTC`), at most one DM each a day, carrying whichever of these are due:
+  - a **daily reminder** if they haven't started today's daily, with their streak. It stops after 7 days without a visit.
+  - a **weekly recap** on Mondays (runs, dailies, streak, points and rank) if they played the week before.
+  - a **milestone** a week, a month and each year after they joined.
+- **Switching off**: all three are on by default. Players switch each one off under **My scores**, in the bot's **Home tab**, or with the button on any message. A player Slack says it can't reach is skipped until they sign in again.
+- **The `slack_dms` flag** (on / admins / off, default **off**) controls all messages to players. "Admins" sends them to admin accounts only, to try it first.
 - **Send log**: every message is first claimed in `slack_sends`, unique on target, kind and period, so restarts never send one twice. A failed send is tried up to three times.
-- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID, what was sent and what failed (with the reason), and can send a test DM or a test to the admin channel.
+- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID and each message switched on, what was sent and what failed (with the reason), and how many daily reminders were followed by a play. It can send a test DM, a test to the admin channel, and a preview of each player message to you.
+- **Requests from Slack** (`POST /slack/events` for the Home tab, `POST /slack/interactivity` for buttons) are checked against `SLACK_SIGNING_SECRET` and refused if unsigned or more than five minutes old.
 
 ### Setting it up
 
 There are two Slack apps, so staging never posts as the real bot: `slack/manifest.staging.yaml` and `slack/manifest.production.yaml`.
 
 1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From a manifest**, pick the Hack Club workspace and paste the manifest in.
-2. **Install to workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions** into `SLACK_BOT_TOKEN` on that deployment.
-3. Make a private channel for each environment, invite the bot (`/invite @Pride Quiz`), and put the channel's ID (`C…`, from the channel's details) in `SLACK_ADMIN_CHANNEL`.
-4. Redeploy. The channel gets a deploy note, and `/admin` shows the bot as connected. Use **Send test DM** with your own member ID to check DMs.
+2. Copy the **Signing Secret** from **Basic Information** into `SLACK_SIGNING_SECRET` on that deployment and redeploy. Until then Slack shows the manifest's event URL as unverified, because the quiz can't answer Slack's check without the secret. Once it's deployed, open **Event Subscriptions** and press **Retry** next to the request URL (or save the manifest again).
+3. **Install to workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions** into `SLACK_BOT_TOKEN` on that deployment.
+4. Make a private channel for each environment, invite the bot (`/invite @Pride Quiz`), and put the channel's ID (`C…`, from the channel's details) in `SLACK_ADMIN_CHANNEL`.
+5. Redeploy. The channel gets a deploy note, and `/admin` shows the bot as connected. Use **Send test DM** with your own member ID to check DMs.
+6. Sign out and in again with Hack Club so the quiz has your Slack ID, then use the preview buttons on `/admin` to see each player message. Set the `slack_dms` flag to **Admins**, then **On**, when you're happy.
 
 ## Development workflow
 
@@ -202,6 +211,8 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
 | `SLACK_BOT_TOKEN` | Optional. The Slack bot's token (`xoxb-…`). Without it the bot is off. See [Slack bot](#slack-bot) |
 | `SLACK_ADMIN_CHANNEL` | Optional. Channel ID (`C…`) for deploy notes and the daily digest. The bot must be in the channel |
+| `SLACK_SIGNING_SECRET` | Needed for the bot's Home tab and message buttons. The Slack app's signing secret |
+| `SLACK_REMINDER_HOUR_UTC` | Optional. The UTC hour player messages go out (default `18`) |
 | `DAILY_SECRET` | Optional but recommended in production. Seeds the daily challenge's flags so they can't be predicted. Falls back to `IP_SALT`, then a fixed default |
 
 ## Running locally

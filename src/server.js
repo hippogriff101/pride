@@ -10,7 +10,7 @@ import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practic
 import { loadVersion } from './version.js';
 const VERSION = loadVersion(process.cwd());
 import { SCHEMA } from './schema.js';
-import { ADMIN_CHANNEL, slackReady, slackId, slack, sendOnce, slackHint } from './slack.js';
+import { ADMIN_CHANNEL, slackReady, slackId, slack, sendOnce, slackHint, verifySlack, respond, NOTIFY, playerMessage, turnedOff, homeView } from './slack.js';
 import { GUIDE } from './guide.js';
 import { HISTORY } from './history.js';
 
@@ -258,6 +258,7 @@ async function finishLogin(c, key) {
   await q(`INSERT INTO sessions (id, user_id, expires_at, admin_email) VALUES ($1, $2, now() + interval '30 days', $3)`, [sid, u.id, adminEmail]);
   await q(`INSERT INTO events (user_id, kind) VALUES ($1, $2)`, [u.id, 'login:' + key]);
   if (!u.banned_at) await markActive(u.id);
+  if (who.slackId && who.slackId === u.slack_id && u.slack_dm_stopped) await q('UPDATE users SET slack_dm_stopped = NULL WHERE id = $1', [u.id]);
   setCookie(c, 'sid', sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
   return c.redirect(u.username ? '/' : '/#welcome');
 }
@@ -328,6 +329,22 @@ app.get('/api/me', async c => {
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
 });
 
+// ---------- Slack messages: a player's own switches ----------
+const NOTIFY_KEYS = Object.keys(NOTIFY);
+const setNotify = (userId, key, on) => q(`UPDATE users SET notify_${key} = $2 WHERE id = $1`, [userId, !!on]);   // key is always one of NOTIFY_KEYS
+const notifyState = (u, flags) => ({
+  available: slackReady() && !!flags.slack_dms,   // whether to show the switches at all
+  linked: !!u.slack_id, hackClub: !!u.hca_id, stopped: !!u.slack_dm_stopped, hour: REMINDER_HOUR,
+  kinds: NOTIFY_KEYS.map(key => ({ key, label: NOTIFY[key].label, about: NOTIFY[key].about(REMINDER_HOUR), on: !!u['notify_' + key] })),
+});
+app.get('/api/me/notifications', c => { const r = needUser(c); if (r) return r; return c.json(notifyState(me(c), c.get('flags'))); });
+app.post('/api/me/notifications', async c => {
+  const r = needUser(c); if (r) return r;
+  const body = await c.req.json().catch(() => ({})), u = me(c);
+  for (const key of NOTIFY_KEYS) if (typeof body[key] === 'boolean') { await setNotify(u.id, key, body[key]); u['notify_' + key] = body[key]; }
+  return c.json(notifyState(u, c.get('flags')));
+});
+
 app.get('/api/ref/:code', async c => {
   const u = await one('SELECT username FROM users WHERE referral_code = $1 AND banned_at IS NULL', [c.req.param('code')]);
   return c.json({ inviter: u?.username || null, joinerPoints: REFERRAL.joinerPoints, qualifyRuns: REFERRAL.qualifyRuns });
@@ -396,16 +413,25 @@ const BEST_PER_USER = `
   FROM runs r JOIN users u ON u.id = r.user_id
   WHERE r.quiz_id = $1 AND r.difficulty = $2 AND r.status = 'finished' AND NOT r.flagged AND u.banned_at IS NULL`;
 
-app.get('/api/leaderboard/points', async c => {
-  if (!flag(c, 'points')) return c.json({ error: 'The points leaderboard is switched off right now.' }, 403);
-  const rows = (await q(`
+// Where points come from: a player's best run on each quiz, their practice bonuses and their bonus points.
+const pointsCte = () => `
     WITH best AS (
       SELECT DISTINCT ON (r.user_id, r.quiz_id) r.user_id, r.quiz_id, r.points
       FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL
       ORDER BY r.user_id, r.quiz_id, r.points DESC),
     quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
     practice AS (SELECT user_id, SUM(practice)::int AS pts FROM runs WHERE status = 'finished' AND NOT flagged AND user_id IS NOT NULL GROUP BY user_id),
-    bonus AS (${BONUS_OK})
+    bonus AS (${BONUS_OK})`;
+// One player's total and their place on the points board, or nothing if they aren't on it yet.
+const pointsStanding = userId => one(`${pointsCte()},
+    totals AS (SELECT u.id, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points
+      FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
+      WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0))
+    SELECT t.points::int AS points, (SELECT COUNT(*) FROM totals o WHERE o.points > t.points)::int + 1 AS rank FROM totals t WHERE t.id = $1`, [userId]);
+
+app.get('/api/leaderboard/points', async c => {
+  if (!flag(c, 'points')) return c.json({ error: 'The points leaderboard is switched off right now.' }, 403);
+  const rows = (await q(`${pointsCte()}
     SELECT ${NAME} AS name, u.is_admin AS admin, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
       COALESCE(pr.pts, 0) AS practice_points, COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
     FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
@@ -765,6 +791,7 @@ app.post('/api/admin/flags/:key', async c => {
   await q(`INSERT INTO flags (key, state, updated_by) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET state = $2, updated_by = $3, updated_at = now()`, [key, state, me(c).id]);
   clearFlagCache();
   await audit(c, 'flag', null, `${key} → ${state}`);
+  if (key === 'slack_dms') slackTick().catch(e => console.error('slack tick failed:', e.message));
   return c.json({ ok: true });
 });
 
@@ -838,9 +865,14 @@ async function digestText(day) {
 
 // Runs once at boot and then every minute. Says which build is live (once per commit), and posts
 // the digest for the day that just ended (once per day, any time after 00:00 UTC).
-let deployTold = false, digestDone = '';
+let deployTold = false, digestDone = '', ticking = false;
 async function slackTick() {
-  if (!slackReady() || !ADMIN_CHANNEL) return;
+  if (!slackReady() || ticking) return;
+  ticking = true;
+  try { await adminChannelTick(); await playerDmTick(); } finally { ticking = false; }
+}
+async function adminChannelTick() {
+  if (!ADMIN_CHANNEL) return;
   if (!deployTold) {
     const r = await sendOnce(q, { target: ADMIN_CHANNEL, kind: 'deploy', period: VERSION.commit || 'v' + VERSION.version, text: deployText });
     if (r.status !== 'failed') deployTold = true;
@@ -851,6 +883,151 @@ async function slackTick() {
     if (r.status !== 'failed') digestDone = day;
   }
 }
+
+// ---------- Slack bot: messages to players ----------
+// Once a day, at REMINDER_HOUR UTC, each player who has a Slack ID gets at most one DM. It carries
+// whichever of these are due and not switched off: an anniversary of joining, the weekly recap
+// (Mondays, if they played the week before) and a reminder that today's daily is still unplayed.
+// The slack_dms flag turns it all on, off, or on for admins only.
+const hourEnv = parseInt(env.SLACK_REMINDER_HOUR_UTC ?? '', 10);
+const REMINDER_HOUR = hourEnv >= 0 && hourEnv <= 23 ? hourEnv : 18;   // 18:00 UTC is 6pm GMT
+const DM_WINDOW_HOURS = 4;   // if the server was down at the hour, still send for this long after it
+const PLAYER_KINDS = ['daily', 'weekly', 'milestone'];
+// Errors that mean this one player can't be reached, against ones that mean the bot itself is broken.
+const PLAYER_GONE = new Set(['user_not_found', 'user_disabled', 'user_not_visible', 'channel_not_found', 'cannot_dm_bot', 'messages_tab_disabled']);
+const BOT_BROKEN = new Set(['invalid_auth', 'not_authed', 'account_inactive', 'token_revoked', 'token_expired', 'missing_scope', 'not_configured']);
+const shortDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const dayBefore = (d, n = 1) => new Date(dayMs(d) - n * DAY_MS).toISOString().slice(0, 10);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// The anniversary that falls on `day` for someone who joined on `joined` (both YYYY-MM-DD), if any:
+// a week, a month, or a whole number of years. Joining on the 31st counts on the last day of a shorter month.
+function milestoneFor(joined, day) {
+  const j = new Date(joined + 'T00:00:00Z'), d = dayMs(day);
+  const plusMonths = n => { const x = new Date(j); x.setUTCMonth(x.getUTCMonth() + n); if (x.getUTCDate() !== j.getUTCDate()) x.setUTCDate(0); return +x; };
+  if (d - j === 7 * DAY_MS) return { title: 'One week on the Pride quiz!', ago: 'a week' };
+  if (plusMonths(1) === d) return { title: 'One month on the Pride quiz!', ago: 'a month' };
+  const years = new Date(d).getUTCFullYear() - j.getUTCFullYear();
+  if (years >= 1 && plusMonths(12 * years) === d) return { title: `${years === 1 ? 'One year' : years + ' years'} on the Pride quiz!`, ago: years === 1 ? 'a year' : years + ' years' };
+  return null;
+}
+async function milestonePart(u, m) {
+  const [n, pts] = await Promise.all([
+    one(`SELECT COUNT(*) FILTER (WHERE daily_day IS NULL)::int AS runs, COUNT(*) FILTER (WHERE daily_day IS NOT NULL)::int AS dailies FROM runs WHERE user_id = $1 AND status = 'finished'`, [u.id]),
+    pointsStanding(u.id)]);
+  const did = [n.runs ? plural(n.runs, 'quiz run') : null, n.dailies ? plural(n.dailies, 'daily challenge') : null, pts?.points ? plural(pts.points, 'point') : null].filter(Boolean);
+  const list = did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did.at(-1) : did[0];
+  return { title: m.title, line: `You joined ${m.ago} ago today.` + (list ? ` Since then: ${list}. Thanks for playing!` : ' Your first quiz is still waiting for you.') };
+}
+// What every player did in the seven days before `day`: user id → { runs, dailies }.
+async function weekCounts(day) {
+  const rows = (await q(`SELECT user_id, COUNT(*) FILTER (WHERE daily_day IS NULL)::int AS runs, COUNT(*) FILTER (WHERE daily_day IS NOT NULL)::int AS dailies
+    FROM runs WHERE status = 'finished' AND user_id IS NOT NULL AND NOT flagged
+      AND COALESCE(daily_day, (finished_at AT TIME ZONE 'UTC')::date) BETWEEN $1::date - 7 AND $1::date - 1 GROUP BY user_id`, [day])).rows;
+  return new Map(rows.map(r => [r.user_id, r]));
+}
+async function weeklyPart(u, day, w, flags) {
+  const [streak, pts] = await Promise.all([dailyStreak(u.id), flags.points ? pointsStanding(u.id) : null]);
+  return { range: `${shortDay(dayBefore(day, 7))} to ${shortDay(dayBefore(day))}`, lines: [
+    `${plural(w.runs, 'quiz run')} finished`,
+    flags.daily ? `${w.dailies} of 7 daily challenges played` : null,
+    flags.daily && streak ? `Daily streak: ${plural(streak, 'day')}` : null,
+    pts ? `${plural(pts.points, 'point')}, #${pts.rank} on the points board` : null,
+  ].filter(Boolean) };
+}
+const reminderPart = async (u, day) => ({ streak: await dailyStreak(u.id), number: dailyNumber(day), count: DAILY.count });
+
+// Everyone who could be sent something today and hasn't been yet (or whose send failed fewer than three times).
+const DM_CANDIDATES = `SELECT u.id, u.slack_id, u.username, u.is_admin, u.notify_daily, u.notify_weekly, u.notify_milestones,
+    to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS joined,
+    EXISTS (SELECT 1 FROM runs r WHERE r.user_id = u.id AND r.daily_day = $1::date) AS started_daily,
+    EXISTS (SELECT 1 FROM active_days a WHERE a.user_id = u.id AND a.day > $1::date - 7) AS recent,
+    NOT EXISTS (SELECT 1 FROM slack_sends s WHERE s.target = u.slack_id AND s.status = 'sent' AND s.kind = ANY($2)) AS first
+  FROM users u
+  WHERE u.slack_id IS NOT NULL AND u.username IS NOT NULL AND u.banned_at IS NULL AND u.slack_dm_stopped IS NULL AND ($3 OR u.is_admin)
+    AND NOT EXISTS (SELECT 1 FROM slack_sends s WHERE s.target = u.slack_id AND s.kind = ANY($2) AND s.period = to_char($1::date, 'YYYY-MM-DD') AND (s.status <> 'failed' OR s.attempts >= 3))
+  ORDER BY u.id`;
+
+// Sends today's DMs. Returns true when there is nothing left to try today.
+async function sendPlayerDms(day, states) {
+  const players = (await q(DM_CANDIDATES, [day, PLAYER_KINDS, states.slack_dms === 'on'])).rows;
+  const week = players.length && new Date(dayMs(day)).getUTCDay() === 1 ? await weekCounts(day) : null;
+  let done = true;
+  for (const u of players) {
+    const flags = resolveFlags(states, u);
+    const m = u.notify_milestones ? milestoneFor(u.joined, day) : null;
+    const w = week && u.notify_weekly ? week.get(u.id) : null;
+    // Daily nudges stop after a week without a visit, so the bot never nags someone who has moved on.
+    const remind = u.notify_daily && u.recent && !u.started_daily && flags.daily;
+    if (!m && !w && !remind) continue;
+    const msg = playerMessage({ baseUrl: BASE_URL, first: u.first, milestone: m && await milestonePart(u, m), weekly: w && await weeklyPart(u, day, w, flags), reminder: remind ? await reminderPart(u, day) : null });
+    const r = await sendOnce(q, { target: u.slack_id, userId: u.id, kind: msg.kind, period: day, text: msg.text, blocks: msg.blocks });
+    if (r.status === 'failed') {
+      if (BOT_BROKEN.has(r.error)) { console.error('slack DMs stopped for now:', r.error); dmRetryAt = Date.now() + 15 * 60e3; return false; }
+      if (PLAYER_GONE.has(r.error)) await q('UPDATE users SET slack_dm_stopped = $2 WHERE id = $1', [u.id, r.error]);
+      else done = false;
+    }
+    await sleep(200);   // a gentle pace, well inside Slack's limits
+  }
+  return done;
+}
+// One full pass a day is enough, so a finished pass is remembered. Going from admins-only to everyone
+// counts as a new pass, so switching the flag on inside the window reaches players the same day.
+let dmDone = '', dmRetryAt = 0;
+async function playerDmTick() {
+  const day = today(), hour = new Date().getUTCHours();
+  if (Date.now() < dmRetryAt || hour < REMINDER_HOUR || hour >= REMINDER_HOUR + DM_WINDOW_HOURS) return;
+  const states = await loadFlags(q), pass = day + ':' + states.slack_dms;
+  if (states.slack_dms === 'off' || dmDone === pass) return;
+  if (await sendPlayerDms(day, states)) dmDone = pass;
+}
+
+// The Home tab, and button presses, arrive as signed requests from Slack.
+const playerBySlack = id => slackId(id) ? one('SELECT * FROM users WHERE slack_id = $1 AND banned_at IS NULL ORDER BY last_seen DESC NULLS LAST LIMIT 1', [id]) : null;
+async function publishHome(slackUser) {
+  const u = await playerBySlack(slackUser), states = await loadFlags(q), day = today();
+  let player = null;
+  if (u?.username) {
+    const flags = resolveFlags(states, u);
+    const [streak, pts, run] = await Promise.all([dailyStreak(u.id), flags.points ? pointsStanding(u.id) : null,
+      one(`SELECT score, duration_ms FROM runs WHERE user_id = $1 AND daily_day = $2 AND status = 'finished'`, [u.id, day])]);
+    player = { username: u.username, streak: flags.daily ? streak : 0, points: pts?.points || 0, rank: pts?.rank || null,
+      daily: flags.daily ? { number: dailyNumber(day), count: DAILY.count, played: run ? { score: run.score, durationMs: run.duration_ms } : null } : null,
+      notify: Object.fromEntries(NOTIFY_KEYS.map(k => [k, u['notify_' + k]])) };
+  }
+  const r = await slack('views.publish', { user_id: slackUser, view: homeView({ baseUrl: BASE_URL, hour: REMINDER_HOUR, paused: !resolveFlags(states, u).slack_dms, player }) });
+  if (!r.ok) console.error('slack home tab failed:', r.error);
+}
+const slackSigned = async c => { const raw = await c.req.text(); return verifySlack(raw, c.req.header('x-slack-request-timestamp'), c.req.header('x-slack-signature')) ? raw : null; };
+
+app.post('/slack/events', async c => {
+  const raw = await slackSigned(c);
+  if (raw === null) return c.text('bad signature', 401);
+  let ev; try { ev = JSON.parse(raw); } catch { return c.text('bad request', 400); }
+  if (ev.type === 'url_verification') return c.json({ challenge: ev.challenge });
+  // Slack wants an answer within three seconds, so the Home tab is drawn after we reply.
+  if (ev.type === 'event_callback' && ev.event?.type === 'app_home_opened' && ev.event.tab === 'home')
+    publishHome(ev.event.user).catch(e => console.error('slack home tab failed:', e.message));
+  return c.text('ok');
+});
+
+app.post('/slack/interactivity', async c => {
+  const raw = await slackSigned(c);
+  if (raw === null) return c.text('bad signature', 401);
+  let p; try { p = JSON.parse(new URLSearchParams(raw).get('payload')); } catch { return c.text('bad request', 400); }
+  const act = p?.type === 'block_actions' ? p.actions?.[0] : null;
+  // "Turn off …" on a DM, or a switch on the Home tab. Link buttons need nothing but the 200.
+  if (act && (act.action_id === 'notify_off' || act.action_id === 'notify_toggle')) {
+    const [key, want] = String(act.value || '').split(':'), on = act.action_id === 'notify_toggle' && want === 'on';
+    const u = NOTIFY_KEYS.includes(key) ? await playerBySlack(p.user?.id) : null;
+    if (u) {
+      await setNotify(u.id, key, on);
+      if (p.view?.type === 'home') publishHome(p.user.id).catch(e => console.error('slack home tab failed:', e.message));
+      else respond(p.response_url, turnedOff(p.message, key));
+    }
+  }
+  return c.text('');
+});
 
 // auth.test says whether the token works and which workspace and bot it belongs to. Cached for a minute.
 let botCache = null, botCachedAt = 0;
@@ -866,18 +1043,28 @@ async function botStatus() {
 app.get('/api/admin/slack', async c => {
   const r = needAdmin(c); if (r) return r;
   const day = today();
-  const [bot, players, perDay, kinds, recent] = await Promise.all([
+  const [bot, players, perDay, kinds, recent, reminders, states] = await Promise.all([
     botStatus(),
     one(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE hca_id IS NOT NULL)::int AS hack_club,
-      COUNT(*) FILTER (WHERE slack_id IS NOT NULL)::int AS with_slack FROM users`),
+      COUNT(*) FILTER (WHERE slack_id IS NOT NULL)::int AS with_slack,
+      COUNT(*) FILTER (WHERE slack_id IS NOT NULL AND slack_dm_stopped IS NOT NULL)::int AS stopped,
+      COUNT(*) FILTER (WHERE slack_id IS NOT NULL AND notify_daily)::int AS daily_on,
+      COUNT(*) FILTER (WHERE slack_id IS NOT NULL AND notify_weekly)::int AS weekly_on,
+      COUNT(*) FILTER (WHERE slack_id IS NOT NULL AND notify_milestones)::int AS milestones_on FROM users`),
     q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, COUNT(*) FILTER (WHERE s.status = 'sent')::int AS sent, COUNT(*) FILTER (WHERE s.status = 'failed')::int AS failed
        FROM generate_series($1::date - 13, $1::date, '1 day') d LEFT JOIN slack_sends s ON (s.created_at AT TIME ZONE 'UTC')::date = d::date GROUP BY d ORDER BY d`, [day]),
     q(`SELECT kind, COUNT(*) FILTER (WHERE status = 'sent')::int AS sent, COUNT(*) FILTER (WHERE status = 'failed')::int AS failed, MAX(created_at) AS last
        FROM slack_sends WHERE created_at > now() - interval '14 days' GROUP BY kind ORDER BY kind`),
     q(`SELECT s.kind, s.period, s.status, s.error, s.attempts, s.created_at, COALESCE(u.username, 'player' || u.id, s.target) AS "to"
        FROM slack_sends s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 25`),
+    // Of the daily reminders that arrived in the last 14 days, how many were followed by that day's daily being finished.
+    one(`SELECT COUNT(*)::int AS sent, COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM runs r WHERE r.user_id = s.user_id AND r.daily_day = s.period::date
+        AND r.status = 'finished' AND r.finished_at > s.sent_at))::int AS played
+      FROM slack_sends s WHERE s.kind = 'daily' AND s.status = 'sent' AND s.created_at > now() - interval '14 days'`),
+    loadFlags(q),
   ]);
   return c.json({ configured: slackReady(), bot, adminChannel: ADMIN_CHANNEL, scopeRefused: slackScopeRefused, players, perDay: perDay.rows, kinds: kinds.rows,
+    dms: states.slack_dms, signing: !!env.SLACK_SIGNING_SECRET, hour: REMINDER_HOUR, reminders, mySlack: !!me(c).slack_id,
     recent: recent.rows.map(s => ({ ...s, hint: s.error ? slackHint(s.error) : null })) });
 });
 
@@ -892,6 +1079,26 @@ app.post('/api/admin/slack/test', async c => {
   const sent = await sendOnce(q, { target, kind: 'test', period: new Date().toISOString(),
     text: `:wave: A test from the Pride quiz admin dashboard (${APP_ENV}). If you can read this, the bot can reach you.` });
   await audit(c, 'slack-test', null, target);
+  if (sent.status !== 'sent') return c.json({ error: slackHint(sent.error) }, 502);
+  return c.json({ ok: true });
+});
+
+// Sends the admin one of the player messages, built from their own account, so it can be seen before players get it.
+// It ignores the time of day, the slack_dms flag and whether it is actually due.
+app.post('/api/admin/slack/preview', async c => {
+  const r = needAdmin(c); if (r) return r;
+  if (!slackReady()) return c.json({ error: "Slack isn't set up: SLACK_BOT_TOKEN is missing." }, 400);
+  const u = me(c), { kind } = await c.req.json().catch(() => ({})), day = today();
+  if (!PLAYER_KINDS.includes(kind)) return c.json({ error: 'Unknown message.' }, 400);
+  if (!u.slack_id) return c.json({ error: "The quiz doesn't know your Slack ID yet. Sign out, then sign in with Hack Club again." }, 400);
+  if (limited('slack-test:' + u.id, 20, 3600e3)) return c.json({ error: 'That is a lot of test messages. Try again later.' }, 429);
+  const flags = resolveFlags(await loadFlags(q), u);
+  const msg = playerMessage({ baseUrl: BASE_URL, first: false,
+    milestone: kind === 'milestone' ? await milestonePart(u, { title: 'One week on the Pride quiz!', ago: 'a week' }) : null,
+    weekly: kind === 'weekly' ? await weeklyPart(u, day, (await weekCounts(day)).get(u.id) || { runs: 0, dailies: 0 }, flags) : null,
+    reminder: kind === 'daily' ? await reminderPart(u, day) : null });
+  const sent = await sendOnce(q, { target: u.slack_id, kind: 'test', period: new Date().toISOString(), text: msg.text, blocks: msg.blocks });
+  await audit(c, 'slack-preview', null, kind);
   if (sent.status !== 'sent') return c.json({ error: slackHint(sent.error) }, 502);
   return c.json({ ok: true });
 });

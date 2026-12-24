@@ -5,6 +5,7 @@
 //   DATABASE_URL=postgres://... node test/smoke.mjs
 import { spawn } from 'node:child_process';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 
@@ -14,7 +15,9 @@ const PORT = 3999, BASE = `http://localhost:${PORT}`;
 // ---------- fake Slack and Hack Club Auth ----------
 const FAKE_PORT = 3998, FAKE = `http://localhost:${FAKE_PORT}`;
 const ADMIN_CHANNEL = 'C0ADMINTEST', SLACK_MEMBER = 'U0TESTER123';
-const posts = [];   // every chat.postMessage the server made: { channel, text, auth }
+const posts = [];   // every chat.postMessage the server made: { channel, text, blocks, auth }
+const views = [];   // every Home tab it published: { user_id, view }
+const responses = [];   // every message it rewrote after a button press
 http.createServer((req, res) => {
   let raw = '';
   req.on('data', d => { raw += d; });
@@ -24,9 +27,11 @@ http.createServer((req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/slack/auth.test') return send({ ok: true, team: 'Test Workspace', user: 'pridequiz' });
     if (path === '/slack/chat.postMessage') {
-      posts.push({ channel: body.channel, text: body.text, auth: req.headers.authorization });
+      posts.push({ channel: body.channel, text: body.text, blocks: body.blocks, auth: req.headers.authorization });
       return send(body.channel === 'U0NOBODY999' ? { ok: false, error: 'channel_not_found' } : { ok: true, ts: String(Date.now() / 1000) });
     }
+    if (path === '/slack/views.publish') { views.push(body); return send({ ok: true }); }
+    if (path.startsWith('/slack/response/')) { responses.push(body); return send({ ok: true }); }
     // Sign-in: the code becomes the access token, and the token becomes the player's identity.
     if (path === '/hca/oauth/token') return send({ access_token: body.code });
     if (path === '/hca/api/v1/me') {
@@ -36,10 +41,22 @@ http.createServer((req, res) => {
     res.writeHead(404); res.end();
   });
 }).listen(FAKE_PORT).unref();
+// Player messages go out at one hour of the day, so the test server is told that hour is now.
+const SIGNING_SECRET = 'test-signing-secret';
 const SLACK_ENV = { SLACK_BOT_TOKEN: 'xoxb-test', SLACK_ADMIN_CHANNEL: ADMIN_CHANNEL, SLACK_API_URL: FAKE + '/slack',
+  SLACK_SIGNING_SECRET: SIGNING_SECRET, SLACK_REMINDER_HOUR_UTC: String(new Date().getUTCHours()),
   HCA_URL: FAKE + '/hca', HCA_CLIENT_ID: 'test-client', HCA_CLIENT_SECRET: 'test-secret' };
 const NO_SLACK = { SLACK_BOT_TOKEN: '', SLACK_ADMIN_CHANNEL: '' };
 const until = async (fn, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (fn()) return true; await new Promise(r => setTimeout(r, 50)); } return fn(); };
+// A request signed the way Slack signs them.
+async function fromSlack(path, body, { type = 'application/json', secret = SIGNING_SECRET, ts = Math.floor(Date.now() / 1000) } = {}) {
+  const headers = { 'content-type': type };
+  if (secret) { headers['x-slack-request-timestamp'] = String(ts); headers['x-slack-signature'] = 'v0=' + crypto.createHmac('sha256', secret).update(`v0:${ts}:${body}`).digest('hex'); }
+  const res = await fetch(BASE + path, { method: 'POST', headers, body });
+  return { status: res.status, text: await res.text() };
+}
+const press = payload => fromSlack('/slack/interactivity', new URLSearchParams({ payload: JSON.stringify(payload) }).toString(), { type: 'application/x-www-form-urlencoded' });
+const blockText = blocks => JSON.stringify(blocks || []);
 const adminPosts = kind => posts.filter(p => p.channel === ADMIN_CHANNEL && p.text.startsWith(kind === 'deploy' ? ':rocket:' : ':bar_chart:'));
 
 function boot(extra = {}) {
@@ -294,6 +311,149 @@ check('Slack: admin panel shows status and sends test messages', async () => {
   });
 });
 
+// ---------- Slack messages to players ----------
+// A player straight into the database: Slack ID, switches, when they joined, when they were last active, whether they played today.
+const TODAY = new Date().toISOString().slice(0, 10);
+let slackN = 0;
+async function slackPlayer(db, name, { slack = true, joinedDaysAgo = 3, activeDaysAgo = 0, played = false, banned = false, admin = false, notify = {} } = {}) {
+  const sid = slack ? ('U' + Date.now().toString(36) + (slackN++).toString(36)).toUpperCase() : null;
+  const id = (await db.query(`INSERT INTO users (display_name, username, is_admin, slack_id, created_at, banned_at, notify_daily, notify_weekly, notify_milestones)
+    VALUES ($1, $1, $2, $3, ($4::date - $5::int) + time '12:00', $6, $7, $8, $9) RETURNING id`,
+    [name, admin, sid, TODAY, joinedDaysAgo, banned ? new Date() : null, notify.daily ?? true, notify.weekly ?? true, notify.milestones ?? true])).rows[0].id;
+  if (activeDaysAgo !== null) await db.query('INSERT INTO active_days (day, user_id) VALUES ($1::date - $2::int, $3)', [TODAY, activeDaysAgo, id]);
+  if (played) await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day, score, duration_ms) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), $2, 80, 42000)`, [id, TODAY]);
+  await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, ['sid_' + name, id]);
+  return { id, sid, name, as: 'sid=sid_' + name };
+}
+const switches = async (db, id) => (await db.query('SELECT notify_daily AS daily, notify_weekly AS weekly, notify_milestones AS milestones FROM users WHERE id = $1', [id])).rows[0];
+
+check('Slack: players can switch each kind of message on and off', async () => {
+  assert.equal((await api('/api/me/notifications')).status, 401);
+  await withDb(async db => {
+    const tag = Date.now().toString(36);
+    const p = await slackPlayer(db, 'np_' + tag), noSlack = await slackPlayer(db, 'nn_' + tag, { slack: false });
+    const first = (await api('/api/me/notifications', { as: p.as })).json;
+    assert.equal(first.linked, true); assert.equal(first.available, false, 'hidden while the flag is off');
+    assert.deepEqual(first.kinds.map(k => [k.key, k.on]), [['daily', true], ['weekly', true], ['milestones', true]]);
+    assert.equal((await api('/api/me/notifications', { as: noSlack.as })).json.linked, false);
+    const after = await api('/api/me/notifications', { method: 'POST', body: { daily: false, weekly: 'no', nonsense: true }, as: p.as });
+    assert.equal(after.status, 200);
+    assert.deepEqual(after.json.kinds.map(k => k.on), [false, true, true], 'only real switches with true or false are changed');
+    assert.deepEqual(await switches(db, p.id), { daily: false, weekly: true, milestones: true });
+    assert.equal((await api('/api/me/notifications', { method: 'POST', body: { daily: true }, as: p.as })).json.kinds[0].on, true);
+  });
+});
+check('Slack: requests must be signed by Slack', async () => {
+  const body = JSON.stringify({ type: 'url_verification', challenge: 'abc123' });
+  assert.equal((await fromSlack('/slack/events', body, { secret: null })).status, 401, 'unsigned');
+  assert.equal((await fromSlack('/slack/events', body, { secret: 'wrong' })).status, 401, 'wrong secret');
+  assert.equal((await fromSlack('/slack/events', body, { ts: Math.floor(Date.now() / 1000) - 600 })).status, 401, 'ten minutes old');
+  assert.equal((await press({ type: 'block_actions' })).status, 200);
+  assert.equal((await fromSlack('/slack/interactivity', 'payload=%7B%7D', { secret: 'wrong', type: 'application/x-www-form-urlencoded' })).status, 401);
+  const ok = await fromSlack('/slack/events', body);
+  assert.equal(ok.status, 200); assert.equal(JSON.parse(ok.text).challenge, 'abc123');
+});
+check('Slack: the Home tab shows a player their standing and switches', async () => {
+  await withDb(async db => {
+    const p = await slackPlayer(db, 'hp_' + Date.now().toString(36), { played: true });
+    const opened = user => fromSlack('/slack/events', JSON.stringify({ type: 'event_callback', event: { type: 'app_home_opened', tab: 'home', user } }));
+    assert.equal((await opened(p.sid)).status, 200);
+    assert.ok(await until(() => views.some(v => v.user_id === p.sid)), 'a Home tab was published');
+    const view = views.find(v => v.user_id === p.sid).view, text = blockText(view.blocks);
+    assert.equal(view.type, 'home');
+    assert.ok(text.includes(p.name) && text.includes('you got 80% in 0:42'), 'greets the player and shows today\'s daily');
+    for (const key of ['daily', 'weekly', 'milestones']) assert.ok(text.includes(`"value":"${key}:off"`), key + ' switch');
+    await opened('U0STRANGER99');
+    assert.ok(await until(() => views.some(v => v.user_id === 'U0STRANGER99')));
+    assert.match(blockText(views.find(v => v.user_id === 'U0STRANGER99').view.blocks), /don't know which quiz player/);
+    // The switch on the Home tab changes the setting and redraws the tab.
+    const before = views.length;
+    assert.equal((await press({ type: 'block_actions', user: { id: p.sid }, view: { type: 'home' }, actions: [{ action_id: 'notify_toggle', value: 'weekly:off' }] })).status, 200);
+    assert.deepEqual(await switches(db, p.id), { daily: true, weekly: false, milestones: true });
+    assert.ok(await until(() => views.length > before), 'the Home tab was redrawn');
+    assert.ok(blockText(views.at(-1).view.blocks).includes('"value":"weekly:on"'));
+    await press({ type: 'block_actions', user: { id: p.sid }, view: { type: 'home' }, actions: [{ action_id: 'notify_toggle', value: 'weekly:on' }] });
+    assert.equal((await switches(db, p.id)).weekly, true);
+    // Someone else's Slack ID, or a made-up switch, changes nothing.
+    await press({ type: 'block_actions', user: { id: 'U0STRANGER99' }, view: { type: 'home' }, actions: [{ action_id: 'notify_toggle', value: 'daily:off' }] });
+    await press({ type: 'block_actions', user: { id: p.sid }, view: { type: 'home' }, actions: [{ action_id: 'notify_toggle', value: 'is_admin:on' }] });
+    assert.deepEqual(await switches(db, p.id), { daily: true, weekly: true, milestones: true });
+  });
+});
+check('Slack: admins can send themselves a preview of each player message', async () => {
+  await withDb(async db => {
+    const tag = Date.now().toString(36);
+    const admin = await slackPlayer(db, 'pa_' + tag, { admin: true }), noSlack = await slackPlayer(db, 'pn_' + tag, { admin: true, slack: false }), player = await slackPlayer(db, 'pp_' + tag);
+    const preview = (kind, who) => api('/api/admin/slack/preview', { method: 'POST', body: { kind }, as: who.as });
+    assert.equal((await preview('daily', player)).status, 403);
+    assert.equal((await preview('daily', noSlack)).status, 400, 'no Slack ID yet');
+    assert.equal((await preview('everything', admin)).status, 400);
+    for (const [kind, words] of [['daily', 'daily challenge'], ['weekly', 'Your week on the Pride quiz'], ['milestone', 'One week on the Pride quiz']]) {
+      assert.equal((await preview(kind, admin)).status, 200, kind);
+      assert.equal(posts.at(-1).channel, admin.sid); assert.ok(posts.at(-1).text.includes(words), kind + ' says ' + words);
+    }
+    assert.equal((await api('/api/admin/slack', { as: admin.as })).json.mySlack, true);
+  });
+});
+// Keep this the last Slack check: it switches messages on for everyone, and stays on for the restart below.
+check('Slack: each player who is due gets one DM, and nobody else gets any', async () => {
+  await withDb(async db => {
+    const tag = Date.now().toString(36), to = p => posts.filter(x => x.channel === p.sid);
+    const admin = await slackPlayer(db, 'ma_' + tag, { admin: true, slack: false });
+    const due = await slackPlayer(db, 'm1_' + tag);
+    const played = await slackPlayer(db, 'm2_' + tag, { played: true });
+    const off = await slackPlayer(db, 'm3_' + tag, { notify: { daily: false } });
+    const weekIn = await slackPlayer(db, 'm4_' + tag, { joinedDaysAgo: 7 });
+    const lapsed = await slackPlayer(db, 'm5_' + tag, { activeDaysAgo: 10 });
+    const banned = await slackPlayer(db, 'm6_' + tag, { banned: true });
+    const weekInLapsed = await slackPlayer(db, 'm7_' + tag, { joinedDaysAgo: 7, activeDaysAgo: 7 });
+    const noMilestones = await slackPlayer(db, 'm8_' + tag, { joinedDaysAgo: 7, played: true, notify: { milestones: false } });
+    const setFlag = state => api('/api/admin/flags/slack_dms', { method: 'POST', body: { state }, as: admin.as });
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(to(due).length, 0, 'nothing is sent while the flag is off');
+    assert.equal((await setFlag('admins')).status, 200);
+    await new Promise(r => setTimeout(r, 700));
+    assert.equal(to(due).length, 0, 'admins-only sends nothing to players');
+    assert.equal((await setFlag('on')).status, 200);
+    assert.ok(await until(() => to(due).length && to(weekIn).length && to(weekInLapsed).length, 8000), 'the DMs went out');
+    await new Promise(r => setTimeout(r, 500));
+
+    assert.equal(to(due).length, 1);
+    assert.ok(to(due)[0].text.includes("Today's daily challenge") && !to(due)[0].text.includes('One week'));
+    const b = blockText(to(due)[0].blocks);
+    assert.ok(b.includes('This is my first message to you'), 'the first DM says who the bot is');
+    assert.ok(b.includes('/#daily') && b.includes('"action_id":"notify_off"') && b.includes('"value":"daily"'), 'play and turn-off buttons');
+    assert.equal(to(weekIn).length, 1, 'an anniversary and a reminder share one message');
+    assert.ok(to(weekIn)[0].text.includes('One week on the Pride quiz') && to(weekIn)[0].text.includes("Today's daily challenge"));
+    assert.ok(blockText(to(weekIn)[0].blocks).includes('"value":"milestones"'));
+    assert.equal(to(weekInLapsed).length, 1, 'a lapsed player still gets their anniversary');
+    assert.ok(!to(weekInLapsed)[0].text.includes("Today's daily challenge"), 'but no daily nudge');
+    for (const [who, why] of [[played, 'already played'], [off, 'switched it off'], [lapsed, 'away for over a week'], [banned, 'banned'], [noMilestones, 'milestones off and already played']])
+      assert.equal(to(who).length, 0, why);
+    const kinds = (await db.query(`SELECT u.username, s.kind, s.status FROM slack_sends s JOIN users u ON u.id = s.user_id WHERE u.id = ANY($1) ORDER BY u.username`, [[due.id, weekIn.id, weekInLapsed.id]])).rows;
+    assert.deepEqual(kinds.map(k => [k.kind, k.status]), [['daily', 'sent'], ['milestone', 'sent'], ['milestone', 'sent']]);
+
+    // "Turn off daily reminders" on the DM switches it off and rewrites that message.
+    const n = responses.length;
+    assert.equal((await press({ type: 'block_actions', user: { id: due.sid }, response_url: FAKE + '/slack/response/1', message: { text: to(due)[0].text, blocks: to(due)[0].blocks },
+      actions: [{ action_id: 'notify_off', value: 'daily' }] })).status, 200);
+    assert.deepEqual(await switches(db, due.id), { daily: false, weekly: true, milestones: true });
+    assert.ok(await until(() => responses.length > n), 'the message was rewritten');
+    const rewritten = blockText(responses.at(-1).blocks);
+    assert.equal(responses.at(-1).replace_original, true);
+    assert.ok(rewritten.includes('Daily reminders are off') && !rewritten.includes('notify_off') && rewritten.includes('/#daily'), 'the off button is gone, the play button stays');
+
+    // Switching the flag off and on again must not send anything twice.
+    const total = posts.length;
+    await setFlag('off'); await setFlag('on');
+    await new Promise(r => setTimeout(r, 800));
+    assert.equal(posts.length, total, 'nobody is messaged twice in a day');
+    const s = (await api('/api/admin/slack', { as: admin.as })).json;
+    assert.equal(s.dms, 'on'); assert.equal(s.signing, true); assert.ok(s.reminders.sent >= 1); assert.ok(s.players.daily_on >= 1);
+    assert.equal((await api('/api/me/notifications', { as: weekIn.as })).json.available, true, 'the switches show once the flag is on');
+  });
+});
+
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
 {
   const proc = spawn(process.execPath, ['src/server.js'], {
@@ -327,13 +487,18 @@ for (const round of [1, 2, 3]) {
     try { assert.equal(posts.length, 0, 'no token, so nothing is sent to Slack'); console.log('  ok   Slack: silent without a token'); }
     catch (e) { failed++; console.log(`  FAIL Slack: silent without a token\n       ${e.message}`); }
     // This database is a throwaway, so clear what earlier test runs sent to the test channel.
-    await withDb(db => db.query('DELETE FROM slack_sends WHERE target = $1', [ADMIN_CHANNEL]));
+    // Messages to players start switched off, and players left over from earlier runs lose their Slack IDs.
+    await withDb(async db => {
+      await db.query('DELETE FROM slack_sends WHERE target = $1', [ADMIN_CHANNEL]);
+      await db.query(`DELETE FROM flags WHERE key = 'slack_dms'`);
+      await db.query('UPDATE users SET slack_id = NULL WHERE slack_id IS NOT NULL');
+    });
   }
   if (round === 3) {
     const before = posts.length;
     await new Promise(r => setTimeout(r, 1500));
-    try { assert.equal(posts.length, before, 'a restart on the same build sends nothing new'); console.log('  ok   Slack: a restart does not repeat the deploy note or digest'); }
-    catch (e) { failed++; console.log(`  FAIL Slack: a restart does not repeat the deploy note or digest\n       ${e.message}`); }
+    try { assert.equal(posts.length, before, 'a restart on the same build sends nothing new'); console.log('  ok   Slack: a restart does not repeat the deploy note, the digest or any DM'); }
+    catch (e) { failed++; console.log(`  FAIL Slack: a restart does not repeat the deploy note, the digest or any DM\n       ${e.message}`); }
   }
   if (round === 2) {
     for (const [name, fn] of checks) {

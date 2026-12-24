@@ -95,7 +95,7 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
     </div>
 
     <h2>Slack bot</h2>
-    <p class="muted">Deploy notes and the daily digest go to the admin channel. Every message the bot tries to send is logged here, so you can see what failed and why.</p>
+    <p class="muted">Deploy notes and the daily digest go to the admin channel. Players get at most one DM a day: a daily reminder, a weekly recap or a milestone. Every message the bot tries to send is logged here, so you can see what failed and why.</p>
     <div id="slack"></div>
 
     <h2>Feature flags</h2>
@@ -184,7 +184,7 @@ async function log() {
   $('log').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Did</th></tr></thead><tbody>${rows.map(l => `<tr><td>${ago(l.created_at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}${l.target ? ' · ' + esc(l.target) : ''}${l.detail && !/^[0-9a-f-]{36}$/.test(l.detail) ? '<br><span class="muted">' + esc(l.detail) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No admin actions yet.</div>';
 }
 
-const SLACK_KIND = { deploy: 'Deploy note', digest: 'Daily digest', test: 'Test message' };
+const SLACK_KIND = { deploy: 'Deploy note', digest: 'Daily digest', test: 'Test message', daily: 'Daily reminder', weekly: 'Weekly recap', milestone: 'Milestone' };
 async function slackPanel(note) {
   const s = await api('/api/admin/slack'), p = s.players, to = $('slackTo')?.value || '';
   const sent = s.perDay.reduce((a, d) => a + d.sent, 0), failed = s.perDay.reduce((a, d) => a + d.failed, 0);
@@ -193,10 +193,19 @@ async function slackPanel(note) {
   else if (!s.bot.ok) lines.push(['bad', `The bot can't connect to Slack. ${esc(s.bot.hint)}`]);
   else lines.push(['ok', `Connected to <b>${esc(s.bot.team)}</b> as <b>${esc(s.bot.name)}</b>.`]);
   if (s.configured && !s.adminChannel) lines.push(['warn', "<code>SLACK_ADMIN_CHANNEL</code> isn't set, so deploy notes and the daily digest aren't being posted."]);
+  if (s.configured) lines.push(s.dms === 'on' ? ['ok', `Messages to players are <b>on</b>. They go out at ${String(s.hour).padStart(2, '0')}:00 UTC.`]
+    : s.dms === 'admins' ? ['info', `Messages to players are on for <b>admins only</b>, at ${String(s.hour).padStart(2, '0')}:00 UTC. Switch "Slack messages to players" to On below when you're happy.`]
+    : ['info', 'Messages to players are <b>off</b>. Switch on "Slack messages to players" below to start them.']);
+  if (s.configured && !s.signing) lines.push(['warn', "<code>SLACK_SIGNING_SECRET</code> isn't set, so the bot's Home tab and the buttons on its messages won't work."]);
   if (s.scopeRefused) lines.push(['bad', "Hack Club Auth refused the <code>slack_id</code> scope, so players are signing in without a Slack ID. Allow that scope on the Hack Club Auth app."]);
-  const k = [['Players with a Slack ID', p.with_slack], ['Hack Club sign-ins', p.hack_club], ['Messages sent, 14 days', sent], ['Failed, 14 days', failed, failed > 0]];
+  const rem = s.reminders;
+  const k = [['Players with a Slack ID', p.with_slack], ['Hack Club sign-ins', p.hack_club], ['Daily reminders on', p.daily_on], ['Weekly recaps on', p.weekly_on], ['Milestones on', p.milestones_on],
+    ["Can't be reached", p.stopped, p.stopped > 0], ['Messages sent, 14 days', sent], ['Failed, 14 days', failed, failed > 0],
+    ['Played after a reminder, 14 days', rem.sent ? `${rem.played} of ${rem.sent}` : '—']];
   $('slack').innerHTML = `<div class="fwarn">${lines.map(([l, t]) => `<p class="${l}">${t}</p>`).join('')}</div>
     <div class="kpis">${k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('')}</div>
+    ${s.configured ? `<div class="slacktest"><span class="muted">Send yourself a player message, built from your own account:</span>
+      ${s.mySlack ? ['daily', 'weekly', 'milestone'].map(kd => `<button class="btn" data-slackpreview="${kd}">${SLACK_KIND[kd]}</button>`).join('') : '<span class="muted">sign out and in again with Hack Club first, so the quiz knows your Slack ID.</span>'}</div>` : ''}
     ${s.configured ? `<div class="slacktest"><input class="search" id="slackTo" placeholder="Slack member ID, e.g. U012AB3CDE" aria-label="Slack member ID" value="${esc(to)}">
       <button class="btn" data-slacktest="dm">Send test DM</button>${s.adminChannel ? '<button class="btn" data-slacktest="channel">Send test to admin channel</button>' : ''}
       <span class="muted" id="slackOut" role="status">${esc(note || '')}</span></div>` : ''}
@@ -237,6 +246,12 @@ document.addEventListener('click', async e => {
   if (b.dataset.flag) {
     if (b.getAttribute('aria-pressed') === 'true') return;
     try { await api(`/api/admin/flags/${b.dataset.flag}`, { state: b.dataset.s }); flags(); log(); } catch (err) { b.textContent = err.message; }
+    return;
+  }
+  if (b.dataset.slackpreview) {
+    b.disabled = true;
+    try { await api('/api/admin/slack/preview', { kind: b.dataset.slackpreview }); await slackPanel('Sent. Check your Slack DMs.'); log(); }
+    catch (err) { await slackPanel(err.message).catch(() => {}); }
     return;
   }
   if (b.dataset.slacktest) {
