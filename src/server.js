@@ -74,6 +74,18 @@ app.use('*', async (c, next) => {
   c.header('Referrer-Policy', 'same-origin');
 });
 
+// ---------- daily active users ----------
+// A signed-in player counts as active on each UTC day they use the site. One write per player per day:
+// `seenToday` remembers who is already down for today, and the insert ignores repeats after a restart.
+let seenDay = '', seenToday = new Set();
+async function markActive(userId) {
+  const day = today();
+  if (day !== seenDay) { seenDay = day; seenToday = new Set(); }
+  if (seenToday.has(userId)) return;
+  seenToday.add(userId);
+  await q('INSERT INTO active_days (day, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [day, userId]).catch(() => seenToday.delete(userId));
+}
+
 // ---------- session ----------
 app.use('*', async (c, next) => {
   const sid = getCookie(c, 'sid');
@@ -82,6 +94,7 @@ app.use('*', async (c, next) => {
     if (u) {
       c.set('user', u);
       if (!u.last_seen || Date.now() - new Date(u.last_seen) > 300e3) q('UPDATE users SET last_seen = now() WHERE id = $1', [u.id]).catch(() => {});
+      if (!u.banned_at) await markActive(u.id);
     }
   }
   await next();
@@ -233,6 +246,7 @@ async function finishLogin(c, key) {
   const sid = rid();
   await q(`INSERT INTO sessions (id, user_id, expires_at, admin_email) VALUES ($1, $2, now() + interval '30 days', $3)`, [sid, u.id, adminEmail]);
   await q(`INSERT INTO events (user_id, kind) VALUES ($1, $2)`, [u.id, 'login:' + key]);
+  if (!u.banned_at) await markActive(u.id);
   setCookie(c, 'sid', sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
   return c.redirect(u.username ? '/' : '/#welcome');
 }
@@ -642,12 +656,11 @@ const audit = (c, action, targetUser, detail) =>
 
 app.get('/api/admin/stats', async c => {
   const r = needAdmin(c); if (r) return r;
-  const [totals, perDay, perQuiz, visits] = await Promise.all([
+  const day = today();
+  const [totals, perDay, perQuiz, visits, active, activePerDay] = await Promise.all([
     one(`SELECT
       (SELECT COUNT(*) FROM users)::int AS users,
       (SELECT COUNT(*) FROM users WHERE created_at > now() - interval '7 days')::int AS new_users_7d,
-      (SELECT COUNT(*) FROM users WHERE last_seen > now() - interval '1 day')::int AS active_1d,
-      (SELECT COUNT(*) FROM users WHERE last_seen > now() - interval '7 days')::int AS active_7d,
       (SELECT COUNT(*) FROM runs WHERE status = 'finished')::int AS runs,
       (SELECT COUNT(*) FROM runs WHERE status = 'finished' AND finished_at > now() - interval '1 day')::int AS runs_1d,
       (SELECT COUNT(*) FROM runs WHERE status = 'finished' AND user_id IS NULL)::int AS guest_runs,
@@ -660,8 +673,16 @@ app.get('/api/admin/stats', async c => {
     q(`SELECT quiz_id, COUNT(*)::int AS runs, ROUND(AVG(score))::int AS avg_score FROM runs
        WHERE status = 'finished' AND finished_at > now() - interval '7 days' GROUP BY quiz_id ORDER BY runs DESC`),
     q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, views, uniques FROM visits WHERE day > current_date - 30 ORDER BY day`),
+    // Signed-in players who used the site: today, yesterday, and anyone in the last 7 and 30 days (today included).
+    one(`SELECT COUNT(*) FILTER (WHERE day = $1::date)::int AS dau,
+      COUNT(*) FILTER (WHERE day = $1::date - 1)::int AS dau_yesterday,
+      COUNT(DISTINCT user_id) FILTER (WHERE day > $1::date - 7)::int AS wau,
+      COUNT(DISTINCT user_id)::int AS mau
+      FROM active_days WHERE day > $1::date - 30 AND day <= $1::date`, [day]),
+    q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, COUNT(a.user_id)::int AS users
+       FROM generate_series($1::date - 29, $1::date, '1 day') d LEFT JOIN active_days a ON a.day = d::date GROUP BY d ORDER BY d`, [day]),
   ]);
-  return c.json({ totals, perDay: perDay.rows, perQuiz: perQuiz.rows, visits: visits.rows });
+  return c.json({ totals: { ...totals, ...active }, perDay: perDay.rows, perQuiz: perQuiz.rows, visits: visits.rows, activePerDay: activePerDay.rows });
 });
 
 app.get('/api/admin/users', async c => {
