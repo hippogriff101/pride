@@ -28,6 +28,7 @@ export const FLAG_DEFS = [
   { key: 'difficulty_hard', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Hard mode', desc: '' },
   { key: 'flag_guide', def: 'on', states: ROLLOUT, group: 'Learn', label: 'Flag guide', desc: 'A searchable page about every flag: what its colours mean, who made it and when.' },
   { key: 'history', def: 'on', states: ROLLOUT, group: 'Learn', label: 'History timeline', desc: 'A scrolling timeline of LGBTQ+ rights, with a guess-the-year game.' },
+  { key: 'slack_dms', def: 'off', states: ROLLOUT, group: 'Slack', label: 'Slack messages to players', desc: 'Daily reminders, weekly recaps and anniversaries by Slack DM, for players who signed in with Hack Club and have not switched them off. Admins only: just admins get them, to try it first. Needs SLACK_BOT_TOKEN.' },
   { key: 'anti_cheat', def: 'on', states: SWITCH, group: 'Safety', label: 'Hold suspicious runs', desc: 'Keep too-fast or robotic runs off the leaderboards until an admin reviews them. Off: every run counts straight away.' },
 ];
 const DEF = Object.fromEntries(FLAG_DEFS.map(f => [f.key, f]));
@@ -66,6 +67,8 @@ export function flagWarnings(states) {
   for (const f of FLAG_DEFS) for (const r of f.requires || [])
     if (states[f.key] !== 'off' && states[r] !== 'on') w.push({ level: 'warn', text: `"${label(f.key)}" is on, but it depends on "${label(r)}", which is ${states[r] === 'admins' ? 'admins-only' : 'off'}. Players won't get it until that's on.` });
   if (!player.points && (states.referrals === 'on' || player.link_bonus)) w.push({ level: 'info', text: 'Bonus points are still being earned, but the points leaderboard is hidden, so players can\'t see them.' });
+  if (states.slack_dms !== 'off' && !process.env.SLACK_BOT_TOKEN) w.push({ level: 'warn', text: "Slack messages to players are switched on, but SLACK_BOT_TOKEN isn't set, so nothing is sent." });
+  if (states.slack_dms !== 'off' && !player.daily) w.push({ level: 'info', text: "The daily challenge is off for players, so the Slack bot isn't sending daily reminders." });
   if (states.anti_cheat === 'off') w.push({ level: 'warn', text: "Suspicious runs aren't being held, so every run counts on the leaderboards straight away." });
   return w;
 }

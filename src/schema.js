@@ -152,4 +152,13 @@ CREATE TABLE IF NOT EXISTS slack_sends (
   UNIQUE (target, kind, period)
 );
 CREATE INDEX IF NOT EXISTS slack_sends_recent ON slack_sends (created_at);
+
+-- What each player wants from the Slack bot. All on to start with; players switch them off on the
+-- site or in the bot's Home tab. slack_dm_stopped holds Slack's error when a player can no longer
+-- be messaged (their Slack account is gone, say), and is cleared when they next sign in.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_daily boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_weekly boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_milestones boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS slack_dm_stopped text;
+CREATE INDEX IF NOT EXISTS users_slack_id ON users (slack_id) WHERE slack_id IS NOT NULL;
 `;
