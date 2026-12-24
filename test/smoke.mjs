@@ -1,17 +1,50 @@
 // API smoke test. Needs DATABASE_URL pointing at a throwaway Postgres.
 // Boots the server twice (the schema runs on every boot, so it must be safe to re-run),
-// then plays a guest run end to end and checks the anti-cheat guards.
+// then plays a guest run end to end and checks the anti-cheat guards. A small fake of Slack and
+// Hack Club Auth runs alongside, so the Slack bot and sign-in are tested without the real ones.
 //   DATABASE_URL=postgres://... node test/smoke.mjs
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 
 if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL to a throwaway Postgres database.'); process.exit(1); }
 const PORT = 3999, BASE = `http://localhost:${PORT}`;
 
-function boot() {
+// ---------- fake Slack and Hack Club Auth ----------
+const FAKE_PORT = 3998, FAKE = `http://localhost:${FAKE_PORT}`;
+const ADMIN_CHANNEL = 'C0ADMINTEST', SLACK_MEMBER = 'U0TESTER123';
+const posts = [];   // every chat.postMessage the server made: { channel, text, auth }
+http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', d => { raw += d; });
+  req.on('end', () => {
+    const send = j => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
+    const body = (() => { try { return JSON.parse(raw); } catch { return {}; } })();
+    const path = req.url.split('?')[0];
+    if (path === '/slack/auth.test') return send({ ok: true, team: 'Test Workspace', user: 'pridequiz' });
+    if (path === '/slack/chat.postMessage') {
+      posts.push({ channel: body.channel, text: body.text, auth: req.headers.authorization });
+      return send(body.channel === 'U0NOBODY999' ? { ok: false, error: 'channel_not_found' } : { ok: true, ts: String(Date.now() / 1000) });
+    }
+    // Sign-in: the code becomes the access token, and the token becomes the player's identity.
+    if (path === '/hca/oauth/token') return send({ access_token: body.code });
+    if (path === '/hca/api/v1/me') {
+      const who = (req.headers.authorization || '').replace('Bearer ', '');
+      return send({ identity: { id: 'ident!' + who, primary_email: who + '@example.com', first_name: 'Tess', slack_id: SLACK_MEMBER } });
+    }
+    res.writeHead(404); res.end();
+  });
+}).listen(FAKE_PORT).unref();
+const SLACK_ENV = { SLACK_BOT_TOKEN: 'xoxb-test', SLACK_ADMIN_CHANNEL: ADMIN_CHANNEL, SLACK_API_URL: FAKE + '/slack',
+  HCA_URL: FAKE + '/hca', HCA_CLIENT_ID: 'test-client', HCA_CLIENT_SECRET: 'test-secret' };
+const NO_SLACK = { SLACK_BOT_TOKEN: '', SLACK_ADMIN_CHANNEL: '' };
+const until = async (fn, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (fn()) return true; await new Promise(r => setTimeout(r, 50)); } return fn(); };
+const adminPosts = kind => posts.filter(p => p.channel === ADMIN_CHANNEL && p.text.startsWith(kind === 'deploy' ? ':rocket:' : ':bar_chart:'));
+
+function boot(extra = {}) {
   const proc = spawn(process.execPath, ['src/server.js'], {
-    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, ...extra }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
   proc.stdout.on('data', d => { log += d; });
@@ -27,6 +60,11 @@ const stop = s => new Promise(r => { s.proc.removeAllListeners('exit'); s.proc.o
 
 let cookie = '';
 // `as` sends that cookie instead of the shared guest cookie jar, for acting as a signed-in player.
+// One request without following redirects, for walking through sign-in.
+async function hop(path, cookies = '') {
+  const res = await fetch(BASE + path, { redirect: 'manual', headers: { cookie: cookies } });
+  return { status: res.status, location: res.headers.get('location') || '', cookies: (res.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).filter(c => !c.endsWith('=')).join('; ') };
+}
 async function api(path, { method = 'GET', body, origin = BASE, as } = {}) {
   const headers = { cookie: as ?? cookie };
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -176,6 +214,86 @@ check('daily active users count a signed-in player once a day', async () => {
   } finally { await db.end(); }
 });
 
+// ---------- Slack bot ----------
+async function withDb(fn) {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try { return await fn(db); } finally { await db.end(); }
+}
+const signedIn = async (db, name, admin) => {
+  const id = (await db.query(`INSERT INTO users (display_name, username, is_admin) VALUES ($1, $1, $2) RETURNING id`, [name, admin])).rows[0].id;
+  await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, ['sid_' + name, id]);
+  return { id, as: 'sid=sid_' + name };
+};
+check('Slack: the admin channel gets one deploy note and one digest', async () => {
+  assert.ok(await until(() => adminPosts('deploy').length && adminPosts('digest').length), 'deploy note and digest were posted');
+  assert.equal(adminPosts('deploy').length, 1); assert.equal(adminPosts('digest').length, 1);
+  assert.match(adminPosts('deploy')[0].text, /Pride quiz v\d+\.\d+\.\d+\* is live/);
+  assert.equal(adminPosts('deploy')[0].auth, 'Bearer xoxb-test');
+  const digest = adminPosts('digest')[0].text;
+  for (const line of ['Active players:', 'New sign-ups:', 'Runs finished:', 'Daily challenge:', 'Visitors:']) assert.ok(digest.includes(line), 'digest has ' + line);
+  await withDb(async db => {
+    const rows = (await db.query(`SELECT kind, status FROM slack_sends WHERE target = $1 AND kind IN ('deploy', 'digest') ORDER BY kind`, [ADMIN_CHANNEL])).rows;
+    assert.deepEqual(rows, [{ kind: 'deploy', status: 'sent' }, { kind: 'digest', status: 'sent' }]);
+  });
+});
+check('Slack: signing in with Hack Club saves the Slack ID, and disconnecting removes it', async () => {
+  const tag = 't' + Date.now().toString(36);
+  const start = await hop('/auth/login');
+  assert.equal(start.status, 302);
+  const auth = new URL(start.location);
+  assert.equal(auth.origin + auth.pathname, FAKE + '/hca/oauth/authorize');
+  assert.equal(auth.searchParams.get('scope'), 'openid profile email slack_id');
+  const done = await hop(`/auth/callback?code=${tag}&state=${auth.searchParams.get('state')}`, start.cookies);
+  assert.equal(done.status, 302); assert.equal(done.location, '/#welcome'); assert.match(done.cookies, /sid=/);
+  await withDb(async db => {
+    const u = (await db.query('SELECT id, slack_id FROM users WHERE hca_id = $1', ['ident!' + tag])).rows[0];
+    assert.equal(u.slack_id, SLACK_MEMBER);
+    // Give them a second sign-in so Hack Club can be disconnected.
+    await db.query(`INSERT INTO identities (user_id, provider, subject) VALUES ($1, 'boykisser', $2)`, [u.id, 'bk_' + tag]);
+    const sid = done.cookies.split('; ').find(c => c.startsWith('sid='));
+    assert.equal((await api('/api/me/identities/hca/disconnect', { method: 'POST', body: {}, as: sid })).status, 200);
+    assert.equal((await db.query('SELECT slack_id FROM users WHERE id = $1', [u.id])).rows[0].slack_id, null);
+  });
+});
+check('Slack: sign-in still works if Hack Club Auth refuses the slack_id scope', async () => {
+  const start = await hop('/auth/login'), state = new URL(start.location).searchParams.get('state');
+  const retry = await hop(`/auth/callback?error=invalid_scope&state=${state}`, start.cookies);
+  assert.equal(retry.status, 302);
+  const auth = new URL(retry.location);
+  assert.equal(auth.searchParams.get('scope'), 'openid profile email', 'tries again without slack_id');
+  const tag = 'b' + Date.now().toString(36);
+  const done = await hop(`/auth/callback?code=${tag}&state=${auth.searchParams.get('state')}`, retry.cookies);
+  assert.match(done.cookies, /sid=/, 'signed in');
+  // A second refusal is not retried again.
+  const again = await hop(`/auth/callback?error=invalid_scope&state=${auth.searchParams.get('state')}`, retry.cookies);
+  assert.equal(again.location, '/?signin=cancelled');
+});
+check('Slack: admin panel shows status and sends test messages', async () => {
+  await withDb(async db => {
+    const tag = Date.now().toString(36);
+    const admin = await signedIn(db, 'sa_' + tag, true), player = await signedIn(db, 'sp_' + tag, false);
+    assert.equal((await api('/api/admin/slack')).status, 401);
+    assert.equal((await api('/api/admin/slack', { as: player.as })).status, 403);
+    assert.equal((await api('/api/admin/slack/test', { method: 'POST', body: { to: SLACK_MEMBER }, as: player.as })).status, 403);
+    const s = (await api('/api/admin/slack', { as: admin.as })).json;
+    assert.equal(s.configured, true); assert.equal(s.bot.ok, true); assert.equal(s.bot.team, 'Test Workspace');
+    assert.equal(s.adminChannel, ADMIN_CHANNEL); assert.equal(s.perDay.length, 14); assert.equal(s.scopeRefused, true, 'the refusal above is reported');
+    assert.ok(s.kinds.find(k => k.kind === 'digest')?.sent >= 1); assert.ok(s.recent.length >= 2);
+    const before = posts.length;
+    assert.equal((await api('/api/admin/slack/test', { method: 'POST', body: { to: 'not an id' }, as: admin.as })).status, 400);
+    assert.equal(posts.length, before, 'a bad ID sends nothing');
+    assert.equal((await api('/api/admin/slack/test', { method: 'POST', body: { to: SLACK_MEMBER }, as: admin.as })).status, 200);
+    assert.equal(posts.at(-1).channel, SLACK_MEMBER);
+    assert.equal((await api('/api/admin/slack/test', { method: 'POST', body: { to: 'channel' }, as: admin.as })).status, 200);
+    assert.equal(posts.at(-1).channel, ADMIN_CHANNEL);
+    const failed = await api('/api/admin/slack/test', { method: 'POST', body: { to: 'U0NOBODY999' }, as: admin.as });
+    assert.equal(failed.status, 502); assert.match(failed.json.error, /can't see that channel or person/);
+    const row = (await db.query(`SELECT status, error FROM slack_sends WHERE target = 'U0NOBODY999' ORDER BY id DESC LIMIT 1`)).rows[0];
+    assert.deepEqual(row, { status: 'failed', error: 'channel_not_found' });
+  });
+});
+
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
 {
   const proc = spawn(process.execPath, ['src/server.js'], {
@@ -198,10 +316,25 @@ check('daily active users count a signed-in player once a day', async () => {
 }
 
 let failed = 0;
-for (const round of [1, 2]) {
-  const s = boot();
+// Boot 1 has no Slack token, so the bot must stay silent. Boot 2 has one and runs the checks.
+// Boot 3 has one too, and must not repeat the deploy note or the digest.
+for (const round of [1, 2, 3]) {
+  const s = boot(round === 1 ? NO_SLACK : SLACK_ENV);
   try { await s.ready; } catch (e) { console.error(`boot ${round} failed:`, e.message); process.exit(1); }
   console.log(`boot ${round}: server up`);
+  if (round === 1) {
+    await new Promise(r => setTimeout(r, 500));
+    try { assert.equal(posts.length, 0, 'no token, so nothing is sent to Slack'); console.log('  ok   Slack: silent without a token'); }
+    catch (e) { failed++; console.log(`  FAIL Slack: silent without a token\n       ${e.message}`); }
+    // This database is a throwaway, so clear what earlier test runs sent to the test channel.
+    await withDb(db => db.query('DELETE FROM slack_sends WHERE target = $1', [ADMIN_CHANNEL]));
+  }
+  if (round === 3) {
+    const before = posts.length;
+    await new Promise(r => setTimeout(r, 1500));
+    try { assert.equal(posts.length, before, 'a restart on the same build sends nothing new'); console.log('  ok   Slack: a restart does not repeat the deploy note or digest'); }
+    catch (e) { failed++; console.log(`  FAIL Slack: a restart does not repeat the deploy note or digest\n       ${e.message}`); }
+  }
   if (round === 2) {
     for (const [name, fn] of checks) {
       try { await fn(); console.log(`  ok   ${name}`); }
@@ -211,5 +344,5 @@ for (const round of [1, 2]) {
   }
   await stop(s);
 }
-console.log(failed ? `\n${failed} of ${checks.length} checks failed` : `\nall ${checks.length} checks passed`);
+console.log(failed ? `\n${failed} of ${checks.length + 2} checks failed` : `\nall ${checks.length + 2} checks passed`);
 process.exit(failed ? 1 : 0);

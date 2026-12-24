@@ -133,4 +133,23 @@ INSERT INTO active_days (day, user_id)
     SELECT (created_at AT TIME ZONE 'UTC')::date, user_id FROM events WHERE user_id IS NOT NULL AND kind LIKE 'login:%'
   ) seen WHERE NOT EXISTS (SELECT 1 FROM active_days)
   ON CONFLICT DO NOTHING;
+
+-- Slack bot. users.slack_id (from Hack Club Auth at sign-in) is who to DM. slack_sends is every
+-- message the bot has tried to send: target is the channel or member ID, and (target, kind, period)
+-- is unique so each deploy note, digest or reminder goes out once however often the server restarts.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS slack_id text;
+CREATE TABLE IF NOT EXISTS slack_sends (
+  id bigserial PRIMARY KEY,
+  target text NOT NULL,
+  user_id int REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  period text NOT NULL,
+  status text NOT NULL DEFAULT 'sending',
+  error text,
+  attempts int NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz,
+  UNIQUE (target, kind, period)
+);
+CREATE INDEX IF NOT EXISTS slack_sends_recent ON slack_sends (created_at);
 `;
