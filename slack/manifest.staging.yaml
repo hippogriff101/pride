@@ -1,0 +1,25 @@
+# Slack app manifest for the development bot (staging.pride.yershon.dev).
+# Create the app at https://api.slack.com/apps → Create New App → From a manifest, and paste this in.
+# Setup steps are in the README under "Slack bot".
+display_information:
+  name: Pride Quiz (staging)
+  description: Reminders and stats from the Pride flag quiz on staging.pride.yershon.dev. For testing.
+  background_color: "#4a4a4a"
+features:
+  app_home:
+    home_tab_enabled: false
+    # The Messages tab is on so the bot can DM players, and read-only so players can't message it.
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: true
+  bot_user:
+    display_name: Pride Quiz Staging
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      # Post in channels the bot has been invited to, and DM members by their Slack ID.
+      - chat:write
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

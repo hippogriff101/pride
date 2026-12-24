@@ -76,6 +76,7 @@ Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect,
 
 - Each sign-in method is stored in `identities` as provider plus the provider's stable ID (`sub`).
 - Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
+- From Hack Club Auth we also ask for the `slack_id` scope and keep the player's Slack member ID, which is who the [Slack bot](#slack-bot) messages. If the Hack Club Auth app isn't allowed that scope, sign-in carries on without it and the admin dashboard says so.
 - From boykisser.gg we keep only `sub`, never their username, avatar or badges, so the leaderboards only show usernames picked here (boykisser.gg's developer policy forbids leaderboards built from their member data).
 - Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list. A Hack Club sign-in with any other admin email that has no account of its own opens that one. It's an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
 - Admins get a small **admin** tag next to their name on every leaderboard.
@@ -132,9 +133,27 @@ The server owns the questions, the answers and the clock:
 
 ## Admin dashboard (`/admin`)
 
-It shows players, daily, weekly and monthly active players with a 30-day chart, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+It shows players, daily, weekly and monthly active players with a 30-day chart, runs per day (signed-in and guest), visitors, the Slack bot's status and send log, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
 
 **Active players** are signed-in players who used the site on a given UTC day: any page or API request with a live session, which includes signing in. Each player is recorded once a day in `active_days`. Guests and banned players aren't counted. Days from before the table existed were filled in from finished runs and sign-ins, so they read a little low.
+
+## Slack bot
+
+A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). With no `SLACK_BOT_TOKEN` it is off and nothing calls Slack, so local runs, CI and forks don't need it.
+
+- **Admin channel** (`SLACK_ADMIN_CHANNEL`): a note when a new build goes live (once per commit) and a digest just after 00:00 UTC for the day that ended: active players, sign-ups, runs, dailies played, visitors, flagged runs waiting and Slack DMs sent.
+- **Players** are matched by the Slack member ID that Hack Club Auth gives at sign-in (`users.slack_id`). The bot never looks anyone up by email. Players can't message the bot: its Messages tab is read-only.
+- **Send log**: every message is first claimed in `slack_sends`, unique on target, kind and period, so restarts never send one twice. A failed send is tried up to three times.
+- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID, what was sent and what failed (with the reason), and can send a test DM or a test to the admin channel.
+
+### Setting it up
+
+There are two Slack apps, so staging never posts as the real bot: `slack/manifest.staging.yaml` and `slack/manifest.production.yaml`.
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From a manifest**, pick the Hack Club workspace and paste the manifest in.
+2. **Install to workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions** into `SLACK_BOT_TOKEN` on that deployment.
+3. Make a private channel for each environment, invite the bot (`/invite @Pride Quiz`), and put the channel's ID (`C…`, from the channel's details) in `SLACK_ADMIN_CHANNEL`.
+4. Redeploy. The channel gets a deploy note, and `/admin` shows the bot as connected. Use **Send test DM** with your own member ID to check DMs.
 
 ## Development workflow
 
@@ -177,10 +196,12 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `DATABASE_URL` | Postgres connection string |
 | `DB_WAIT_SECONDS` | Optional. How long the server keeps retrying an unreachable database at boot before it exits (default `120`) |
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
-| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email`. Redirect URI: `${BASE_URL}/auth/callback` |
+| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email slack_id`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
 | `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account here |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
+| `SLACK_BOT_TOKEN` | Optional. The Slack bot's token (`xoxb-…`). Without it the bot is off. See [Slack bot](#slack-bot) |
+| `SLACK_ADMIN_CHANNEL` | Optional. Channel ID (`C…`) for deploy notes and the daily digest. The bot must be in the channel |
 | `DAILY_SECRET` | Optional but recommended in production. Seeds the daily challenge's flags so they can't be predicted. Falls back to `IP_SALT`, then a fixed default |
 
 ## Running locally

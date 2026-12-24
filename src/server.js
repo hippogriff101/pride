@@ -10,6 +10,7 @@ import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practic
 import { loadVersion } from './version.js';
 const VERSION = loadVersion(process.cwd());
 import { SCHEMA } from './schema.js';
+import { ADMIN_CHANNEL, slackReady, slackId, slack, sendOnce, slackHint } from './slack.js';
 import { GUIDE } from './guide.js';
 import { HISTORY } from './history.js';
 
@@ -126,9 +127,11 @@ const PROVIDERS = {
     label: 'Hack Club', ready: () => !!(env.HCA_CLIENT_ID && env.HCA_CLIENT_SECRET),
     // Kept at /auth/callback because that's the redirect URI registered with Hack Club Auth.
     redirect: () => BASE_URL + '/auth/callback',
-    authorize: (state, challenge) => {
+    // slack_id is the player's Hack Club Slack member ID, which is who the Slack bot messages.
+    // `basic` leaves it out, for when Hack Club Auth won't give this app that scope.
+    authorize: (state, challenge, basic) => {
       const u = new URL(HCA + '/oauth/authorize');
-      Object.entries({ client_id: env.HCA_CLIENT_ID, redirect_uri: BASE_URL + '/auth/callback', response_type: 'code', scope: 'openid profile email', state }).forEach(([k, v]) => u.searchParams.set(k, v));
+      Object.entries({ client_id: env.HCA_CLIENT_ID, redirect_uri: BASE_URL + '/auth/callback', response_type: 'code', scope: basic ? 'openid profile email' : 'openid profile email slack_id', state }).forEach(([k, v]) => u.searchParams.set(k, v));
       return u;
     },
     async identify(code) {
@@ -139,7 +142,7 @@ const PROVIDERS = {
       const mr = await fetch(HCA + '/api/v1/me', { headers: { Authorization: 'Bearer ' + access_token } });
       if (!mr.ok) throw new Error('HCA me ' + mr.status + ' ' + await mr.text());
       const { identity: id } = await mr.json();
-      return { subject: id.id, email: (id.primary_email || '').toLowerCase() || null, firstName: id.first_name || null };
+      return { subject: id.id, email: (id.primary_email || '').toLowerCase() || null, firstName: id.first_name || null, slackId: slackId(id.slack_id) };
     },
   },
   boykisser: {
@@ -169,14 +172,16 @@ const PROVIDERS = {
 };
 const providerOk = (c, key) => PROVIDERS[key]?.ready() && (key === 'hca' || flag(c, 'login_' + key));
 
-function startLogin(c, key) {
-  const link = c.req.query('link') === '1';
+// Set when Hack Club Auth turns down the slack_id scope, so the admin dashboard can say so.
+let slackScopeRefused = false;
+function startLogin(c, key, again) {
+  const link = again ? again.link : c.req.query('link') === '1', basic = !!again?.basic;
   if (!providerOk(c, key)) { console.error(`Sign-in with ${key} not available`); return c.redirect(link ? '/#me' : '/?signin=unavailable'); }
   if (link && !me(c)) return c.redirect('/?signin=expired');
   const state = rid(), verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-  setCookie(c, 'oauth', JSON.stringify({ state, verifier, key, link }), { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
-  return c.redirect(PROVIDERS[key].authorize(state, challenge).toString());
+  setCookie(c, 'oauth', JSON.stringify({ state, verifier, key, link, basic }), { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 600 });
+  return c.redirect(PROVIDERS[key].authorize(state, challenge, basic).toString());
 }
 app.get('/auth/login', c => startLogin(c, 'hca'));
 app.get('/auth/:provider/login', c => startLogin(c, c.req.param('provider')));
@@ -199,6 +204,12 @@ async function finishLogin(c, key) {
   try { saved = JSON.parse(getCookie(c, 'oauth') || '{}'); } catch {}
   deleteCookie(c, 'oauth', { path: '/' });
   const qs = c.req.query();
+  // If this app isn't allowed the slack_id scope, sign in without it rather than locking everyone out.
+  if (qs.error === 'invalid_scope' && key === 'hca' && saved.key === 'hca' && !saved.basic && qs.state === saved.state) {
+    slackScopeRefused = true;
+    console.error('Hack Club Auth refused the slack_id scope. Signing in without it; allow the scope on the Hack Club Auth app to get Slack IDs.');
+    return startLogin(c, key, { link: !!saved.link, basic: true });
+  }
   if (qs.error) return c.redirect(saved.link ? '/#me' : '/?signin=cancelled');
   if (!qs.code || !qs.state || qs.state !== saved.state || saved.key !== key || !PROVIDERS[key]) return c.redirect('/?signin=expired');
   let who;
@@ -216,8 +227,8 @@ async function finishLogin(c, key) {
       if (has) return c.redirect('/?link=already#me');
       await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
       await awardLinkBonus(u.id, c);
-      if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5 WHERE id = $1',
-        [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email.toLowerCase())]);
+      if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5, slack_id = COALESCE($6, slack_id) WHERE id = $1',
+        [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email.toLowerCase()), who.slackId || null]);
     }
     return c.redirect('/?link=ok#me');
   }
@@ -227,14 +238,14 @@ async function finishLogin(c, key) {
   const admin = !owner && adminEmail ? await mainAdmin() : null;
   let u;
   if (owner) {
-    u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name), is_admin = is_admin OR $4
-      WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, !!adminEmail]);
+    u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name), is_admin = is_admin OR $4,
+      slack_id = COALESCE($5, slack_id) WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, !!adminEmail, who.slackId || null]);
   } else if (admin) {
     u = await one('UPDATE users SET last_seen = now(), is_admin = true WHERE id = $1 RETURNING *', [admin.id]);
   } else {
     if (!resolveFlags(await loadFlags(q), { is_admin: !!adminEmail }).signups) return c.redirect('/?signin=closed');
-    u = await one(`INSERT INTO users (hca_id, email, first_name, display_name, is_admin) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [key === 'hca' ? who.subject : null, who.email, who.firstName, (who.firstName || 'Player').slice(0, 40), !!adminEmail]);
+    u = await one(`INSERT INTO users (hca_id, email, first_name, display_name, is_admin, slack_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [key === 'hca' ? who.subject : null, who.email, who.firstName, (who.firstName || 'Player').slice(0, 40), !!adminEmail, who.slackId || null]);
     await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
     const refCode = getCookie(c, 'ref');
     if (refCode) {
@@ -264,7 +275,8 @@ app.post('/api/me/identities/:provider/disconnect', async c => {
   const n = await one('SELECT COUNT(*)::int AS n FROM identities WHERE user_id = $1', [u.id]);
   if (n.n < 2) return c.json({ error: "You can't disconnect your only way to sign in." }, 400);
   await q('DELETE FROM identities WHERE user_id = $1 AND provider = $2', [u.id, key]);
-  if (key === 'hca') await q('UPDATE users SET hca_id = NULL WHERE id = $1', [u.id]);
+  // The Slack ID came from Hack Club Auth, so it goes when that sign-in does.
+  if (key === 'hca') await q('UPDATE users SET hca_id = NULL, slack_id = NULL WHERE id = $1', [u.id]);
   return c.json({ ok: true });
 });
 
@@ -786,6 +798,104 @@ app.get('/api/admin/log', async c => {
 });
 
 // The flag guide: every flag with its picture, meaning and history. Static, so browsers can cache it.
+// ---------- Slack bot: the admin channel ----------
+// Everything here is a no-op until SLACK_BOT_TOKEN is set (see src/slack.js).
+const longDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const plural = (n, word) => `${n.toLocaleString('en-GB')} ${word}${n === 1 ? '' : 's'}`;
+
+const deployText = () => `:rocket: *Pride quiz v${VERSION.version}* is live on *${APP_ENV}*` +
+  (VERSION.commit ? ` · commit <${REPO}/commit/${VERSION.commit}|${VERSION.short}>` : '') + ` · <${BASE_URL}|${BASE_URL.replace(/^https?:\/\//, '')}>`;
+
+// The numbers for one finished UTC day, as a Slack message.
+async function digestText(day) {
+  const s = await one(`SELECT
+      (SELECT COUNT(*) FROM active_days WHERE day = $1::date)::int AS dau,
+      (SELECT COUNT(*) FROM active_days WHERE day = $1::date - 1)::int AS dau_before,
+      (SELECT COUNT(DISTINCT user_id) FROM active_days WHERE day > $1::date - 7 AND day <= $1::date)::int AS wau,
+      (SELECT COUNT(DISTINCT user_id) FROM active_days WHERE day > $1::date - 30 AND day <= $1::date)::int AS mau,
+      (SELECT COUNT(*) FROM users WHERE (created_at AT TIME ZONE 'UTC')::date = $1::date)::int AS signups,
+      (SELECT COUNT(*) FROM users)::int AS players,
+      (SELECT COUNT(*) FROM runs WHERE status = 'finished' AND user_id IS NOT NULL AND (finished_at AT TIME ZONE 'UTC')::date = $1::date)::int AS runs,
+      (SELECT COUNT(*) FROM runs WHERE status = 'finished' AND user_id IS NULL AND (finished_at AT TIME ZONE 'UTC')::date = $1::date)::int AS guest_runs,
+      (SELECT COUNT(*) FROM runs WHERE status = 'finished' AND daily_day = $1::date)::int AS dailies,
+      (SELECT COALESCE(SUM(uniques), 0) FROM visits WHERE day = $1::date)::int AS visitors,
+      (SELECT COALESCE(SUM(views), 0) FROM visits WHERE day = $1::date)::int AS views,
+      (SELECT COUNT(*) FROM runs WHERE flagged AND NOT reviewed AND status = 'finished')::int AS flagged,
+      (SELECT COUNT(*) FROM slack_sends WHERE user_id IS NOT NULL AND status = 'sent' AND (created_at AT TIME ZONE 'UTC')::date = $1::date)::int AS dms,
+      (SELECT COUNT(*) FROM slack_sends WHERE user_id IS NOT NULL AND status = 'failed' AND (created_at AT TIME ZONE 'UTC')::date = $1::date)::int AS dms_failed`, [day]);
+  const change = s.dau - s.dau_before;
+  return [
+    `:bar_chart: *Pride quiz, ${longDay(day)}*${APP_ENV === 'production' ? '' : ` (${APP_ENV})`}`,
+    `• *Active players:* ${s.dau} (${change > 0 ? `up ${change} on` : change < 0 ? `down ${-change} on` : 'the same as'} the day before) · ${s.wau} in 7 days · ${s.mau} in 30 days`,
+    `• *New sign-ups:* ${s.signups} (${plural(s.players, 'player')} in total)`,
+    `• *Runs finished:* ${s.runs + s.guest_runs} (${s.runs} signed in, ${s.guest_runs} guest)`,
+    `• *Daily challenge:* ${s.dailies} played`,
+    `• *Visitors:* ${s.visitors} (${plural(s.views, 'home page view')})`,
+    s.dms + s.dms_failed ? `• *Slack DMs:* ${s.dms} sent, ${s.dms_failed} failed` : null,
+    s.flagged ? `• :warning: *${plural(s.flagged, 'flagged run')}* waiting for review · <${BASE_URL}/admin|open the dashboard>` : null,
+  ].filter(Boolean).join('\n');
+}
+
+// Runs once at boot and then every minute. Says which build is live (once per commit), and posts
+// the digest for the day that just ended (once per day, any time after 00:00 UTC).
+let deployTold = false, digestDone = '';
+async function slackTick() {
+  if (!slackReady() || !ADMIN_CHANNEL) return;
+  if (!deployTold) {
+    const r = await sendOnce(q, { target: ADMIN_CHANNEL, kind: 'deploy', period: VERSION.commit || 'v' + VERSION.version, text: deployText });
+    if (r.status !== 'failed') deployTold = true;
+  }
+  const day = new Date(Date.now() - DAY_MS).toISOString().slice(0, 10);
+  if (digestDone !== day) {
+    const r = await sendOnce(q, { target: ADMIN_CHANNEL, kind: 'digest', period: day, text: () => digestText(day) });
+    if (r.status !== 'failed') digestDone = day;
+  }
+}
+
+// auth.test says whether the token works and which workspace and bot it belongs to. Cached for a minute.
+let botCache = null, botCachedAt = 0;
+async function botStatus() {
+  if (!slackReady()) return { ok: false, error: 'not_configured', hint: slackHint('not_configured') };
+  if (botCache && Date.now() - botCachedAt < 60e3) return botCache;
+  const r = await slack('auth.test');
+  botCache = r.ok ? { ok: true, team: r.team, name: r.user } : { ok: false, error: r.error, hint: slackHint(r.error) };
+  botCachedAt = Date.now();
+  return botCache;
+}
+
+app.get('/api/admin/slack', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const day = today();
+  const [bot, players, perDay, kinds, recent] = await Promise.all([
+    botStatus(),
+    one(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE hca_id IS NOT NULL)::int AS hack_club,
+      COUNT(*) FILTER (WHERE slack_id IS NOT NULL)::int AS with_slack FROM users`),
+    q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, COUNT(*) FILTER (WHERE s.status = 'sent')::int AS sent, COUNT(*) FILTER (WHERE s.status = 'failed')::int AS failed
+       FROM generate_series($1::date - 13, $1::date, '1 day') d LEFT JOIN slack_sends s ON (s.created_at AT TIME ZONE 'UTC')::date = d::date GROUP BY d ORDER BY d`, [day]),
+    q(`SELECT kind, COUNT(*) FILTER (WHERE status = 'sent')::int AS sent, COUNT(*) FILTER (WHERE status = 'failed')::int AS failed, MAX(created_at) AS last
+       FROM slack_sends WHERE created_at > now() - interval '14 days' GROUP BY kind ORDER BY kind`),
+    q(`SELECT s.kind, s.period, s.status, s.error, s.attempts, s.created_at, COALESCE(u.username, 'player' || u.id, s.target) AS "to"
+       FROM slack_sends s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 25`),
+  ]);
+  return c.json({ configured: slackReady(), bot, adminChannel: ADMIN_CHANNEL, scopeRefused: slackScopeRefused, players, perDay: perDay.rows, kinds: kinds.rows,
+    recent: recent.rows.map(s => ({ ...s, hint: s.error ? slackHint(s.error) : null })) });
+});
+
+// A test message to one Slack member (by member ID) or to the admin channel, to check the bot can reach them.
+app.post('/api/admin/slack/test', async c => {
+  const r = needAdmin(c); if (r) return r;
+  if (!slackReady()) return c.json({ error: "Slack isn't set up: SLACK_BOT_TOKEN is missing." }, 400);
+  const { to } = await c.req.json().catch(() => ({}));
+  const target = to === 'channel' ? ADMIN_CHANNEL : slackId(to);
+  if (!target) return c.json({ error: to === 'channel' ? 'SLACK_ADMIN_CHANNEL is not set.' : 'Enter a Slack member ID, like U012AB3CDE.' }, 400);
+  if (limited('slack-test:' + me(c).id, 20, 3600e3)) return c.json({ error: 'That is a lot of test messages. Try again later.' }, 429);
+  const sent = await sendOnce(q, { target, kind: 'test', period: new Date().toISOString(),
+    text: `:wave: A test from the Pride quiz admin dashboard (${APP_ENV}). If you can read this, the bot can reach you.` });
+  await audit(c, 'slack-test', null, target);
+  if (sent.status !== 'sent') return c.json({ error: slackHint(sent.error) }, 502);
+  return c.json({ ok: true });
+});
+
 app.get('/api/guide', c => {
   if (!flag(c, 'flag_guide')) return c.json({ error: 'The flag guide is switched off right now.' }, 403);
   c.header('Cache-Control', 'public, max-age=300');
@@ -844,5 +954,7 @@ await q(SCHEMA);
   }
   if (old.length) console.log(`re-scored ${old.length} runs with points v${POINTS_VERSION}`);
 }
+slackTick().catch(e => console.error('slack tick failed:', e.message));
+setInterval(() => slackTick().catch(e => console.error('slack tick failed:', e.message)), 60e3).unref();
 const port = +(env.PORT || 3000);
 serve({ fetch: app.fetch, port }, () => console.log(`pride quiz v${VERSION.version} (${VERSION.short}) on :${port}`));

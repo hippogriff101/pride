@@ -47,6 +47,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
 .tag.bad{border-color:var(--bad);color:var(--bad)}
 .search{font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:min(360px,100%);margin-bottom:12px}
+.slacktest{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.slacktest .search{margin:0;width:min(240px,100%)}
 .empty{padding:22px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px}
 .times{font-size:12px;color:var(--mute);max-width:260px}
 .fgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
@@ -64,7 +65,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .frow small.needs.unmet{color:var(--bad)}
 .fwarn{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 .fwarn p{margin:0;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--mute)}
-.fwarn p.bad{border-left-color:var(--bad)}.fwarn p.warn{border-left-color:#e0a100}.fwarn p.info{border-left-color:#5b8def}
+.fwarn p.ok{border-left-color:var(--ok)}.fwarn p.bad{border-left-color:var(--bad)}.fwarn p.warn{border-left-color:#e0a100}.fwarn p.info{border-left-color:#5b8def}
 .ov{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:16px;background:#0008}.ov.on{display:grid}
 .sheet{width:min(440px,100%);background:var(--card);border-radius:16px;padding:22px}
 .sheet input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:10px 0 14px}
@@ -92,6 +93,10 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
       <div><h2>Popular quizzes, last 7 days</h2><div id="quizzes"></div></div>
       <div><h2>Admin log</h2><div id="log" class="scroll"></div></div>
     </div>
+
+    <h2>Slack bot</h2>
+    <p class="muted">Deploy notes and the daily digest go to the admin channel. Every message the bot tries to send is logged here, so you can see what failed and why.</p>
+    <div id="slack"></div>
 
     <h2>Feature flags</h2>
     <p class="muted">Switch features on, off, or on for admins only (handy for testing). Changes apply within a few seconds.</p>
@@ -179,6 +184,29 @@ async function log() {
   $('log').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Did</th></tr></thead><tbody>${rows.map(l => `<tr><td>${ago(l.created_at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}${l.target ? ' · ' + esc(l.target) : ''}${l.detail && !/^[0-9a-f-]{36}$/.test(l.detail) ? '<br><span class="muted">' + esc(l.detail) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No admin actions yet.</div>';
 }
 
+const SLACK_KIND = { deploy: 'Deploy note', digest: 'Daily digest', test: 'Test message' };
+async function slackPanel(note) {
+  const s = await api('/api/admin/slack'), p = s.players, to = $('slackTo')?.value || '';
+  const sent = s.perDay.reduce((a, d) => a + d.sent, 0), failed = s.perDay.reduce((a, d) => a + d.failed, 0);
+  const lines = [];
+  if (!s.configured) lines.push(['info', "The Slack bot is off on this deployment: <code>SLACK_BOT_TOKEN</code> isn't set. Nothing is being sent."]);
+  else if (!s.bot.ok) lines.push(['bad', `The bot can't connect to Slack. ${esc(s.bot.hint)}`]);
+  else lines.push(['ok', `Connected to <b>${esc(s.bot.team)}</b> as <b>${esc(s.bot.name)}</b>.`]);
+  if (s.configured && !s.adminChannel) lines.push(['warn', "<code>SLACK_ADMIN_CHANNEL</code> isn't set, so deploy notes and the daily digest aren't being posted."]);
+  if (s.scopeRefused) lines.push(['bad', "Hack Club Auth refused the <code>slack_id</code> scope, so players are signing in without a Slack ID. Allow that scope on the Hack Club Auth app."]);
+  const k = [['Players with a Slack ID', p.with_slack], ['Hack Club sign-ins', p.hack_club], ['Messages sent, 14 days', sent], ['Failed, 14 days', failed, failed > 0]];
+  $('slack').innerHTML = `<div class="fwarn">${lines.map(([l, t]) => `<p class="${l}">${t}</p>`).join('')}</div>
+    <div class="kpis">${k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('')}</div>
+    ${s.configured ? `<div class="slacktest"><input class="search" id="slackTo" placeholder="Slack member ID, e.g. U012AB3CDE" aria-label="Slack member ID" value="${esc(to)}">
+      <button class="btn" data-slacktest="dm">Send test DM</button>${s.adminChannel ? '<button class="btn" data-slacktest="channel">Send test to admin channel</button>' : ''}
+      <span class="muted" id="slackOut" role="status">${esc(note || '')}</span></div>` : ''}
+    <div class="two">
+      <div class="scroll">${s.kinds.length ? `<table><thead><tr><th>Kind, last 14 days</th><th class="n">Sent</th><th class="n">Failed</th><th>Last</th></tr></thead><tbody>${s.kinds.map(r => `<tr><td>${esc(SLACK_KIND[r.kind] || r.kind)}</td><td class="n">${r.sent}</td><td class="n">${r.failed}</td><td>${ago(r.last)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing sent in the last 14 days.</div>'}</div>
+      <div class="scroll">${s.recent.length ? `<table><thead><tr><th>When</th><th>What</th><th>To</th><th>Result</th></tr></thead><tbody>${s.recent.map(r => `<tr><td>${ago(r.created_at)}</td><td>${esc(SLACK_KIND[r.kind] || r.kind)}</td><td>${esc(r.to)}</td>
+        <td>${r.status === 'sent' ? 'sent' : r.status === 'failed' ? `<span class="tag bad">failed</span><br><span class="muted">${esc(r.hint)}${r.attempts > 1 ? ` (${r.attempts} tries)` : ''}</span>` : '<span class="tag">sending</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No messages yet.</div>'}</div>
+    </div>`;
+}
+
 async function flags() {
   const { flags: rows, warnings } = await api('/api/admin/flags');
   const byKey = Object.fromEntries(rows.map(f => [f.key, f]));
@@ -200,7 +228,7 @@ fetch('/api/meta').then(r => r.json()).then(m => {
   if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
-const refresh = () => Promise.all([stats(), flags(), flagged(), refs(), users(), log()]);
+const refresh = () => Promise.all([stats(), slackPanel(), flags(), flagged(), refs(), users(), log()]);
 
 // confirm-in-place: the first click arms the button, the second does it
 let banTarget = null;
@@ -209,6 +237,12 @@ document.addEventListener('click', async e => {
   if (b.dataset.flag) {
     if (b.getAttribute('aria-pressed') === 'true') return;
     try { await api(`/api/admin/flags/${b.dataset.flag}`, { state: b.dataset.s }); flags(); log(); } catch (err) { b.textContent = err.message; }
+    return;
+  }
+  if (b.dataset.slacktest) {
+    b.disabled = true;
+    try { await api('/api/admin/slack/test', { to: b.dataset.slacktest === 'channel' ? 'channel' : $('slackTo').value.trim() }); await slackPanel('Sent. Check Slack.'); log(); }
+    catch (err) { await slackPanel(err.message).catch(() => {}); }
     return;
   }
   if (b.dataset.ban) { banTarget = b.dataset; $('banTitle').textContent = `Ban ${b.dataset.name}`; $('banReason').value = ''; $('ov').classList.add('on'); $('banReason').focus(); return; }
