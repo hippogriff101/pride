@@ -132,7 +132,9 @@ The server owns the questions, the answers and the clock:
 
 ## Admin dashboard (`/admin`)
 
-It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+It shows players, daily, weekly and monthly active players with a 30-day chart, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+
+**Active players** are signed-in players who used the site on a given UTC day: any page or API request with a live session, which includes signing in. Each player is recorded once a day in `active_days`. Guests and banned players aren't counted. Days from before the table existed were filled in from finished runs and sign-ins, so they read a little low.
 
 ## Development workflow
 

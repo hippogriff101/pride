@@ -80,6 +80,10 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
   <div id="dash" hidden>
     <div class="kpis" id="kpis"></div>
 
+    <h2>Daily active players, last 30 days</h2>
+    <div class="chart"><div class="bars" id="dauBars"></div><div class="axis" id="dauAxis"></div>
+      <div class="legend"><i></i>Signed-in players who used the site that day (UTC) &nbsp; · &nbsp;<span id="dauLine"></span><br>Days before this chart was added only count players who finished a run or signed in.</div></div>
+
     <h2>Runs per day, last 30 days</h2>
     <div class="chart"><div class="bars" id="bars"></div><div class="axis" id="axis"></div>
       <div class="legend"><i></i>Signed-in runs &nbsp; <i class="g"></i>Guest runs &nbsp; · &nbsp;<span id="visitsLine"></span></div></div>
@@ -131,8 +135,14 @@ let QUIZ = {};
 
 async function stats() {
   const s = await api('/api/admin/stats'), t = s.totals;
-  const k = [['Players', t.users], ['New this week', t.new_users_7d], ['Active today', t.active_1d], ['Active this week', t.active_7d], ['Runs finished', t.runs], ['Runs today', t.runs_1d], ['Guest runs', t.guest_runs], ['Flagged, to review', t.flagged_pending, t.flagged_pending > 0], ['Banned', t.banned]];
+  const k = [['Players', t.users], ['New this week', t.new_users_7d], ['Active today (DAU)', t.dau], ['Active yesterday', t.dau_yesterday], ['Active in 7 days (WAU)', t.wau], ['Active in 30 days (MAU)', t.mau], ['Runs finished', t.runs], ['Runs today', t.runs_1d], ['Guest runs', t.guest_runs], ['Flagged, to review', t.flagged_pending, t.flagged_pending > 0], ['Banned', t.banned]];
   $('kpis').innerHTML = k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('');
+  const dMax = Math.max(1, ...s.activePerDay.map(d => d.users));
+  $('dauBars').innerHTML = s.activePerDay.map(d => `<div title="${d.day}: ${d.users} active"><i style="height:${d.users / dMax * 100}%"></i></div>`).join('');
+  $('dauAxis').innerHTML = `<span>${s.activePerDay[0]?.day.slice(5) || ''}</span><span>Peak ${dMax}</span><span>Today</span>`;
+  // Stickiness: the average day's actives over the last 7 full days, as a share of everyone active in 30 days.
+  const week = s.activePerDay.slice(-8, -1), avg = week.reduce((a, d) => a + d.users, 0) / Math.max(1, week.length);
+  $('dauLine').textContent = `${avg.toFixed(1)} a day on average over the last 7 full days${t.mau ? `, ${Math.round(avg / t.mau * 100)}% of monthly players` : ''}`;
   const max = Math.max(1, ...s.perDay.map(d => d.runs));
   $('bars').innerHTML = s.perDay.map(d => `<div title="${d.day}: ${d.runs} runs (${d.guest} guest)"><i style="height:${(d.runs - d.guest) / max * 100}%"></i><i class="g" style="height:${d.guest / max * 100}%"></i></div>`).join('');
   $('axis').innerHTML = `<span>${s.perDay[0]?.day.slice(5) || ''}</span><span>Peak ${max}</span><span>Today</span>`;

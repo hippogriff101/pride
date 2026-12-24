@@ -118,4 +118,19 @@ CREATE INDEX IF NOT EXISTS runs_daily_board ON runs (daily_day, status, flagged)
 -- remember which admin email it was, so the log still says who did what.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS admin_email text;
 ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS admin_email text;
+
+-- Daily active users: one row per signed-in player per UTC day they used the site.
+CREATE TABLE IF NOT EXISTS active_days (
+  day date NOT NULL,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (day, user_id)
+);
+-- The first time this runs, fill in earlier days from what was already recorded: finished runs and sign-ins.
+INSERT INTO active_days (day, user_id)
+  SELECT DISTINCT d, user_id FROM (
+    SELECT (finished_at AT TIME ZONE 'UTC')::date AS d, user_id FROM runs WHERE user_id IS NOT NULL AND finished_at IS NOT NULL
+    UNION ALL
+    SELECT (created_at AT TIME ZONE 'UTC')::date, user_id FROM events WHERE user_id IS NOT NULL AND kind LIKE 'login:%'
+  ) seen WHERE NOT EXISTS (SELECT 1 FROM active_days)
+  ON CONFLICT DO NOTHING;
 `;

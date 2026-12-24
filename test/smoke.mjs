@@ -26,12 +26,13 @@ function boot() {
 const stop = s => new Promise(r => { s.proc.removeAllListeners('exit'); s.proc.once('exit', r); s.proc.kill(); });
 
 let cookie = '';
-async function api(path, { method = 'GET', body, origin = BASE } = {}) {
-  const headers = { cookie };
+// `as` sends that cookie instead of the shared guest cookie jar, for acting as a signed-in player.
+async function api(path, { method = 'GET', body, origin = BASE, as } = {}) {
+  const headers = { cookie: as ?? cookie };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (method !== 'GET') headers.origin = origin;
   const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const set = res.headers.getSetCookie?.() || [];
+  const set = as === undefined ? res.headers.getSetCookie?.() || [] : [];
   for (const c of set) { const kv = c.split(';')[0]; if (!cookie.includes(kv.split('=')[0] + '=')) cookie += (cookie ? '; ' : '') + kv; }
   const text = await res.text();
   let json; try { json = JSON.parse(text); } catch { json = text; }
@@ -148,6 +149,30 @@ check('leaderboards tag admins', async () => {
     const rows = (await api('/api/leaderboard/points')).json;
     assert.equal(rows.find(r => r.name === 'a_' + tag)?.admin, true, 'admin should be tagged');
     assert.equal(rows.find(r => r.name === 'p_' + tag)?.admin, false, 'player should not be tagged');
+  } finally { await db.end(); }
+});
+check('daily active users count a signed-in player once a day', async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const tag = Date.now().toString(36), day = new Date().toISOString().slice(0, 10);
+    const signIn = async (name, admin) => {
+      const id = (await db.query(`INSERT INTO users (display_name, username, is_admin) VALUES ($1, $1, $2) RETURNING id`, [name, admin])).rows[0].id;
+      await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, ['sid_' + name, id]);
+      return { id, as: 'sid=sid_' + name };
+    };
+    const admin = await signIn('da_' + tag, true), player = await signIn('dp_' + tag, false);
+    assert.equal((await api('/api/admin/stats', { as: player.as })).status, 403, 'players are not admins');
+    const before = (await api('/api/admin/stats', { as: admin.as })).json;
+    assert.equal(before.activePerDay.length, 30); assert.equal(before.activePerDay.at(-1).day, day);
+    // Both have made a request by now, and making more must not count them twice.
+    await api('/api/me', { as: player.as });
+    const t = (await api('/api/admin/stats', { as: admin.as })).json.totals;
+    assert.equal(t.dau, before.totals.dau, 'a second visit the same day is not counted again');
+    assert.ok(t.dau >= 2 && t.wau >= t.dau && t.mau >= t.wau, JSON.stringify(t));
+    const rows = (await db.query('SELECT user_id FROM active_days WHERE day = $1 AND user_id = ANY($2)', [day, [admin.id, player.id]])).rows;
+    assert.equal(rows.length, 2, 'one row each');
+    assert.equal(before.activePerDay.at(-1).users, t.dau);
   } finally { await db.end(); }
 });
 
