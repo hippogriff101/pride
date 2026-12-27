@@ -30,7 +30,7 @@ async function player(name) {
 }
 
 const SIZES = { small: [320, 568], phone: [390, 844], landscape: [844, 390], desktop: [1280, 800] };
-const PAGES = ['#home', '#daily', '#quiz/name-all', '#flags', '#flags/lesbian', '#history', '#boards', '#boards/week', '#boards/name-all/medium', '#me'];
+const PAGES = ['#home', '#daily', '#quiz/name-all', '#flags', '#flags/lesbian', '#history', '#boards', '#boards/week', '#boards/name-all/medium', '#me', '#feedback'];
 let failed = 0, ran = 0;
 
 async function run(engine) {
@@ -240,6 +240,24 @@ async function run(engine) {
         await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: true, bubbles: true }))); await page.waitForTimeout(150);
         assert.equal(sent, 0);
         await page.keyboard.press('1'); await page.waitForTimeout(150); assert.equal(sent, 1);
+      });
+      await check('feedback: a guest is asked, a draft survives leaving, and sending it stops the asking', {}, async page => {
+        await go(page, '#home'); await page.click('#fbBanner a'); await page.waitForSelector('#fbForm');
+        await page.click('#fbForm .btn.pri'); assert.ok(await page.locator('#fbForm').isVisible(), 'a rating is needed');
+        await page.fill('#fb-fix', 'half written'); await page.evaluate(() => { location.hash = '#home'; }); await page.waitForSelector('#v-home:not([hidden])');
+        await page.goBack(); await page.waitForSelector('#v-feedback:not([hidden])'); assert.equal(await page.locator('#fb-fix').inputValue(), 'half written');
+        await page.locator('[name=rating][value="4"]').check(); await page.locator('[name=f-badges][value=liked]').check();
+        const [req] = await Promise.all([page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/feedback')), page.click('#fbForm .btn.pri')]);
+        assert.deepEqual(req.postDataJSON(), { rating: 4, features: { badges: 'liked' }, fix: 'half written', next: '' });
+        await page.waitForSelector('#fbAgain'); await go(page, '#home'); await page.reload(); await page.waitForSelector('#groups .qc');
+        assert.equal(await page.locator('[data-fb-ask]').count(), 0);
+      });
+      await check('feedback: saying no after a quiz is remembered', {}, async page => {
+        const play = async () => { await page.waitForFunction(() => document.getElementById('sProg').textContent === '0/10' && document.querySelector('#opts') && !document.querySelector('.ov.on')); for (let i = 0; i < 10; i++) await answerName(page); await finished(page); };
+        await go(page, '#play/sprint-10/medium'); await play();
+        await page.click('#sheet [data-fb-no]'); assert.equal(await page.locator('#sheet [data-fb-ask]').count(), 0);
+        assert.ok(await page.evaluate(() => document.getElementById('ov').contains(document.activeElement)), 'focus stays in the result');
+        await page.click('#again'); await play(); assert.equal(await page.locator('#sheet [data-fb-ask]').count(), 0);
       });
       await check('sign-in chooser opens, closes with Escape and gives focus back', {}, async page => {
         await go(page, '#home'); await page.locator('#who [data-signin]').click(); await page.waitForSelector('#signOv.on');

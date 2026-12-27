@@ -191,4 +191,20 @@ CREATE TABLE IF NOT EXISTS push_subs (
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
+
+-- Feedback on a release. Signed-in players have one answer per survey, which they can change. Guests'
+-- answers have nothing on them about who sent them.
+CREATE TABLE IF NOT EXISTS feedback (
+  id bigserial PRIMARY KEY,
+  survey text NOT NULL,
+  user_id int REFERENCES users(id) ON DELETE CASCADE,
+  rating int NOT NULL,
+  features jsonb NOT NULL DEFAULT '{}',
+  fix text NOT NULL DEFAULT '',
+  next text NOT NULL DEFAULT '',
+  done_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS feedback_once ON feedback (survey, user_id) WHERE user_id IS NOT NULL;
 `;

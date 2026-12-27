@@ -198,6 +198,52 @@ check('one request starts the page', async () => {
   const b = (await api('/api/boot')).json;
   assert.ok(b.quizzes.quizzes.length && b.quizzes.difficulties.length && b.me.flags && b.daily.number && Array.isArray(b.providers) && b.meta.version);
 });
+check('feedback: guests and players can send it, and bad answers are refused', async () => {
+  const send = (body, as) => api('/api/feedback', { method: 'POST', body, as });
+  await withDb(async db => {
+    const tag = 'fb' + Date.now().toString(36), p = await signedIn(db, tag, false), admin = await signedIn(db, tag + 'a', true);
+    const rows = async () => (await db.query('SELECT * FROM feedback WHERE user_id = $1', [p.id])).rows;
+    const form = (await api('/api/feedback', { as: p.as })).json;
+    assert.ok(form.features.length && form.opinions.length); assert.equal(form.mine, null);
+    for (const bad of [{}, { rating: 0 }, { rating: 6 }, { rating: '5' }, { rating: 2.5 }, { rating: 5, fix: 'x'.repeat(1001) }]) assert.equal((await send(bad, p.as)).status, 400, JSON.stringify(bad).slice(0, 40));
+    assert.equal((await rows()).length, 0);
+
+    assert.equal((await send({ rating: 4, features: { badges: 'liked', nonsense: 'liked', app: 'nonsense' }, fix: ' a\u0000b\nc ', next: '' }, p.as)).status, 200);
+    let [row] = await rows();
+    assert.deepEqual([row.rating, row.features, row.fix], [4, { badges: 'liked' }, 'ab\nc'], 'unknown features and control characters are dropped');
+    assert.equal((await api('/api/me', { as: p.as })).json.user.feedbackSent, true);
+    assert.equal((await api('/api/feedback', { as: p.as })).json.mine.rating, 4);
+
+    // Only admins can read it. Marking it done takes it off the list, and new words put it back.
+    assert.equal((await api('/api/admin/feedback', { as: p.as })).status, 403);
+    const list = async (query = '') => (await api('/api/admin/feedback' + query, { as: admin.as })).json;
+    const listed = async query => (await list(query)).items.some(i => i.id === row.id);
+    const act = (action, as = admin.as) => api(`/api/admin/feedback/${row.id}/${action}`, { method: 'POST', body: {}, as });
+    assert.ok(await listed()); assert.ok(await listed('?rating=4')); assert.ok(!await listed('?rating=1'));
+    assert.equal((await act('done', p.as)).status, 403); assert.equal((await act('explode')).status, 400); assert.equal((await act('constructor')).status, 400);
+    assert.equal((await act('done')).status, 200);
+    assert.ok(!await listed()); assert.ok(await listed('?show=done'));
+    await send({ rating: 5, fix: 'ab\nc' }, p.as); assert.ok(!await listed(), 'the same words stay done');
+    await send({ rating: 5, fix: 'something new' }, p.as); assert.ok(await listed());
+    assert.equal((await rows()).length, 1, 'one answer each');
+
+    const before = await list('?show=all');
+    assert.equal((await send({ rating: 1, next: 'guest ' + tag })).status, 200);
+    const after = await list('?show=all'), guest = after.items.find(i => i.next === 'guest ' + tag);
+    assert.equal(after.total, before.total + 1); assert.equal(after.ratings[0].count, before.ratings[0].count + 1); assert.equal(guest.player, null);
+    assert.equal((await list('?show=nope')).error, 'Unknown filter');
+
+    await db.query('UPDATE users SET banned_at = now() WHERE id = $1', [p.id]); assert.equal((await send({ rating: 5 }, p.as)).status, 403);
+    assert.equal((await act('delete')).status, 200); assert.equal((await rows()).length, 0); assert.equal((await act('delete')).status, 404);
+    for (let i = 0; i < 4; i++) assert.equal((await send({ rating: 3 })).status, 200);
+    assert.equal((await send({ rating: 3 })).status, 429, 'a guest can only send so much');
+    // With the form off, nothing gets in and nobody is asked.
+    const flip = state => api('/api/admin/flags/feedback', { method: 'POST', body: { state }, as: admin.as });
+    await flip('off');
+    try { assert.equal((await send({ rating: 5 })).status, 403); assert.equal((await api('/api/feedback')).status, 403); assert.equal((await api('/api/me')).json.flags.feedback_prompts, false); }
+    finally { await flip('on'); }
+  });
+});
 check('bad ids and unknown paths are 404s, not server errors', async () => {
   assert.equal((await api('/api/runs/nonsense/answer', { method: 'POST', body: { key: 'x' } })).status, 404);
   const r = await api('/api/nothing-here'); assert.equal(r.status, 404); assert.ok(r.json.error);

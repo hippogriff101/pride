@@ -18,6 +18,7 @@ import { staticFiles } from './static.js';
 import { streakFrom, FREEZE } from './streak.js';
 import { pushKeys, subscribe, unsubscribe, sendReminders, EVENING } from './push.js';
 import { HISTORY } from './history.js';
+import { SURVEY, readAnswers } from './feedback.js';
 
 const env = process.env;
 const BASE_URL = (env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -358,7 +359,8 @@ const meInfo = async c => {
       (SELECT COUNT(*)::int FROM users WHERE referred_by = $1 AND referral_rewarded) AS qualified,
       (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'ok') AS bonus,
       (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'held') AS held,
-      (SELECT username FROM users WHERE id = $2) AS invited_by`, [u.id, u.referred_by]),
+      EXISTS (SELECT 1 FROM feedback WHERE user_id = $1 AND survey = $3) AS feedback_sent,
+      (SELECT username FROM users WHERE id = $2) AS invited_by`, [u.id, u.referred_by, SURVEY.id]),
     one(`SELECT COALESCE(SUM(practice), 0)::int AS today FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [u.id]),
     q('SELECT provider, created_at FROM identities WHERE user_id = $1', [u.id]).then(r => r.rows),
     one(`SELECT 1 AS x FROM bonus_points WHERE user_id = $1 AND reason = 'link'`, [u.id]),
@@ -375,7 +377,7 @@ const meInfo = async c => {
     invitedBy: ref.invited_by, rewarded: u.referral_rewarded, ...REFERRAL };
   const identities = Object.entries(PROVIDERS).map(([key, p]) => ({ key, label: p.label, linked: ids.some(i => i.provider === key), available: providerOk(c, key) }));
   const linkBonus = { amount: LINK_BONUS, earned: !!lb, on: !!flags.link_bonus };
-  return ({ flags, bests, referral, practiceToday: pt.today, identities, linkBonus, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
+  return ({ flags, bests, referral, practiceToday: pt.today, identities, linkBonus, user: { username: u.username, admin: u.is_admin, feedbackSent: ref.feedback_sent, banned: !!u.banned_at, banReason: u.ban_reason,
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
 };
 app.get('/api/me', async c => c.json(await meInfo(c)));
@@ -394,6 +396,29 @@ app.post('/api/me/notifications', async c => {
   const body = await c.req.json().catch(() => ({})), u = me(c);
   for (const key of NOTIFY_KEYS) if (typeof body[key] === 'boolean') { await setNotify(u.id, key, body[key]); u['notify_' + key] = body[key]; }
   return c.json(notifyState(u, c.get('flags')));
+});
+
+// ---------- feedback ----------
+app.get('/api/feedback', async c => {
+  if (!flag(c, 'feedback')) return c.json({ error: 'Feedback is closed right now.' }, 403);
+  const mine = me(c) ? await one('SELECT rating, features, fix, next FROM feedback WHERE user_id = $1 AND survey = $2', [me(c).id, SURVEY.id]) : null;
+  return c.json({ ...SURVEY, features: SURVEY.features.filter(f => !f.flag || flag(c, f.flag)).map(({ key, label }) => ({ key, label })), mine: mine || null });
+});
+app.post('/api/feedback', async c => {
+  const u = me(c);
+  const b = banned(c, u); if (b) return b;
+  if (!flag(c, 'feedback')) return c.json({ error: 'Feedback is closed right now.' }, 403);
+  const a = readAnswers(await c.req.json().catch(() => null));
+  if (a.error) return c.json({ error: a.error }, 400);
+  // A guest who clears their cookies looks new each time, so guests also share one limit between them.
+  if (u ? limited('feedback:u' + u.id, 20, 3600e3) : limited('feedback:' + guestKey(c), 5, 3600e3) || limited('feedback:guests', 500, 3600e3))
+    return c.json({ error: "That's a lot of feedback at once. Try again in a bit." }, 429);
+  await q(`INSERT INTO feedback (survey, user_id, rating, features, fix, next) VALUES ($1, $2, $3, $4, $5, $6)
+    ON CONFLICT (survey, user_id) WHERE user_id IS NOT NULL
+    DO UPDATE SET rating = EXCLUDED.rating, features = EXCLUDED.features, fix = EXCLUDED.fix, next = EXCLUDED.next, updated_at = now(),
+      done_at = CASE WHEN (feedback.fix, feedback.next) = (EXCLUDED.fix, EXCLUDED.next) THEN feedback.done_at END`,   // new words need reading again
+  [SURVEY.id, u?.id ?? null, a.rating, JSON.stringify(a.features), a.fix, a.next]);
+  return c.json({ ok: true });
 });
 
 // ---------- browser reminders ----------
@@ -977,6 +1002,35 @@ app.post('/api/admin/bonus/:id/:action', async c => {
   await q(`UPDATE bonus_points SET status = $3 WHERE (id = $1) OR (user_id = $2 AND ref_user_id = $4 AND reason IN ('referral', 'welcome'))
     OR (user_id = $4 AND ref_user_id = $2 AND reason IN ('referral', 'welcome'))`, [b.id, b.user_id, action === 'approve' ? 'ok' : 'revoked', b.ref_user_id]);
   await audit(c, 'bonus-' + action, b.user_id, `${b.reason} #${b.id}`);
+  return c.json({ ok: true });
+});
+
+// `show` is unread (has a comment and isn't marked done), done or all. The summary always covers every answer.
+app.get('/api/admin/feedback', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const show = c.req.query('show') || 'unread', rating = +c.req.query('rating') || null;
+  const words = `(f.fix <> '' OR f.next <> '')`;
+  const where = { unread: `${words} AND f.done_at IS NULL`, done: 'f.done_at IS NOT NULL', all: 'true' }[show];
+  if (!where || (rating && ![1, 2, 3, 4, 5].includes(rating))) return c.json({ error: 'Unknown filter' }, 400);
+  const [sum, opinions, items] = await Promise.all([
+    one(`SELECT COUNT(*)::int AS total, ROUND(AVG(rating), 1)::float AS average, COUNT(user_id)::int AS signed_in, COUNT(*) FILTER (WHERE ${words} AND done_at IS NULL)::int AS unread,
+      ${[1, 2, 3, 4, 5].map(n => `COUNT(*) FILTER (WHERE rating = ${n})::int AS r${n}`).join(', ')} FROM feedback f WHERE survey = $1`, [SURVEY.id]),
+    q('SELECT o.key, o.value, COUNT(*)::int AS n FROM feedback f, jsonb_each_text(f.features) o WHERE f.survey = $1 GROUP BY 1, 2', [SURVEY.id]).then(r => r.rows),
+    q(`SELECT f.id, f.rating, f.features, f.fix, f.next, f.done_at, f.updated_at, f.user_id, CASE WHEN u.id IS NOT NULL THEN ${NAME} END AS player
+      FROM feedback f LEFT JOIN users u ON u.id = f.user_id WHERE f.survey = $1 AND ${where} AND ($2::int IS NULL OR f.rating = $2) ORDER BY f.updated_at DESC, f.id DESC LIMIT 100`, [SURVEY.id, rating]).then(r => r.rows),
+  ]);
+  const count = (key, value) => opinions.find(o => o.key === key && o.value === value)?.n || 0;
+  return c.json({ survey: SURVEY.id, total: sum.total, average: sum.average, signedIn: sum.signed_in, unread: sum.unread, ratings: [1, 2, 3, 4, 5].map(n => ({ rating: n, count: sum['r' + n] })),
+    features: SURVEY.features.map(f => ({ key: f.key, label: f.label, ...Object.fromEntries(SURVEY.opinions.map(o => [o.key, count(f.key, o.key)])) })), items });
+});
+app.post('/api/admin/feedback/:id/:action', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const id = c.req.param('id'), action = c.req.param('action');
+  const sql = { done: 'UPDATE feedback SET done_at = now() WHERE id = $1', reopen: 'UPDATE feedback SET done_at = NULL WHERE id = $1', delete: 'DELETE FROM feedback WHERE id = $1' };
+  if (!Object.hasOwn(sql, action)) return c.json({ error: 'Unknown action' }, 400);
+  const row = /^\d{1,15}$/.test(id) && await one(sql[action] + ' RETURNING user_id', [id]);
+  if (!row) return c.json({ error: 'Feedback not found' }, 404);
+  await audit(c, 'feedback-' + action, row.user_id, '#' + id);
   return c.json({ ok: true });
 });
 
