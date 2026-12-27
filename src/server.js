@@ -643,7 +643,7 @@ app.get('/api/boot', async c => {
 // ---------- runs: the server owns the questions, the answers and the clock ----------
 // Checks shared by every way of starting a run. Returns the response to send, or nothing if the run may start.
 function cantStart(c, u, flagKey) {
-  if (flag(c, 'maintenance') && !u?.is_admin) return c.json({ error: 'The quiz is down for maintenance. Back soon!' }, 503);
+  if (flag(c, 'maintenance') && !u?.is_admin) return c.json({ error: 'The quiz is down for maintenance. Back soon!' }, 423);   // not 503: the host swaps those for a page of its own, so nobody saw this
   if (!u && !flag(c, 'guest_play')) return c.json({ error: 'Sign in with Hack Club to play.' }, 401);
   if (u && !u.username) return c.json({ error: 'Pick a username first.', needsUsername: true }, 403);
   if (!flag(c, flagKey)) return c.json({ error: 'This quiz is switched off right now.' }, 403);

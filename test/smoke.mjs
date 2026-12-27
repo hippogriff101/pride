@@ -604,7 +604,12 @@ check('Slack: each player who is due gets one DM, and nobody else gets any', asy
     const banned = await slackPlayer(db, 'm6_' + tag, { banned: true });
     const weekInLapsed = await slackPlayer(db, 'm7_' + tag, { joinedDaysAgo: 7, activeDaysAgo: 7 });
     const noMilestones = await slackPlayer(db, 'm8_' + tag, { joinedDaysAgo: 7, played: true, notify: { milestones: false } });
-    const setFlag = state => api('/api/admin/flags/slack_dms', { method: 'POST', body: { state }, as: admin.as });
+    const setFlag = (state, key = 'slack_dms') => api('/api/admin/flags/' + key, { method: 'POST', body: { state }, as: admin.as });
+    // Maintenance says so, with a status the host's proxy passes on.
+    await setFlag('on', 'maintenance');
+    const shut = await api('/api/runs', { method: 'POST', body: { quizId: 'sprint-10' } });
+    await setFlag('off', 'maintenance');
+    assert.equal(shut.status, 423); assert.match(shut.json.error, /maintenance/);
     await new Promise(r => setTimeout(r, 300));
     assert.equal(to(due).length, 0, 'nothing is sent while the flag is off');
     assert.equal((await setFlag('admins')).status, 200);
