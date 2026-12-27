@@ -1,8 +1,11 @@
 // API smoke test. Needs DATABASE_URL pointing at a throwaway Postgres.
-// Boots the server twice (the schema runs on every boot, so it must be safe to re-run),
-// then plays a guest run end to end and checks the anti-cheat guards. A small fake of Slack and
+// `npm test` (test/run.mjs) runs its three parts at the same time, each with its own port and database:
+//   core   the quiz itself: pages, runs, the daily, leaderboards and the anti-cheat guards
+//   slack  the Slack bot, across three boots (the schema runs on every boot, so it must be safe to re-run)
+//   down   what happens when the database can't be reached
+// Checks named "Slack: …" belong to the slack part and every other check to core. A small fake of Slack and
 // Hack Club Auth runs alongside, so the Slack bot and sign-in are tested without the real ones.
-//   DATABASE_URL=postgres://... node test/smoke.mjs
+//   DATABASE_URL=postgres://... node test/smoke.mjs core
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -10,10 +13,11 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 
 if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL to a throwaway Postgres database.'); process.exit(1); }
-const PORT = 3999, BASE = `http://localhost:${PORT}`;
+const PART = process.argv[2] || 'core';
+const PORT = { core: 3999, slack: 3997, down: 3995 }[PART], BASE = `http://localhost:${PORT}`;
 
 // ---------- fake Slack and Hack Club Auth ----------
-const FAKE_PORT = 3998, FAKE = `http://localhost:${FAKE_PORT}`;
+const FAKE_PORT = PORT - 1, FAKE = `http://localhost:${FAKE_PORT}`;
 const ADMIN_CHANNEL = 'C0ADMINTEST', SLACK_MEMBER = 'U0TESTER123';
 const posts = [];   // every chat.postMessage the server made: { channel, text, blocks, auth }
 const views = [];   // every Home tab it published: { user_id, view }
@@ -483,7 +487,7 @@ check('Slack: each player who is due gets one DM, and nobody else gets any', asy
 });
 
 // With the database unreachable, the server should retry, then give up after DB_WAIT_SECONDS.
-{
+if (PART === 'down') {
   const proc = spawn(process.execPath, ['src/server.js'], {
     env: { ...process.env, PORT: String(PORT), DATABASE_URL: 'postgres://pride:x@127.0.0.1:1/pride', DB_WAIT_SECONDS: '2' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -499,43 +503,50 @@ check('Slack: each player who is due gets one DM, and nobody else gets any', asy
     assert.match(log, /database not ready .*retry 1/, 'should retry while the database is down');
     assert.match(log, /giving up/, 'should give up after DB_WAIT_SECONDS');
     assert.equal(code, 1);
-    console.log('database down: retried, then gave up');
+    console.log('  ok   database down: retried, then gave up'); process.exit(0);
   } catch (e) { console.error('database-down check failed:', e.message, '\n' + log); process.exit(1); }
 }
 
-let failed = 0;
-// Boot 1 has no Slack token, so the bot must stay silent. Boot 2 has one and runs the checks.
-// Boot 3 has one too, and must not repeat the deploy note or the digest.
-for (const round of [1, 2, 3]) {
-  const s = boot(round === 1 ? NO_SLACK : SLACK_ENV);
-  try { await s.ready; } catch (e) { console.error(`boot ${round} failed:`, e.message); process.exit(1); }
-  console.log(`boot ${round}: server up`);
-  if (round === 1) {
-    await new Promise(r => setTimeout(r, 500));
-    try { assert.equal(posts.length, 0, 'no token, so nothing is sent to Slack'); console.log('  ok   Slack: silent without a token'); }
-    catch (e) { failed++; console.log(`  FAIL Slack: silent without a token\n       ${e.message}`); }
-    // This database is a throwaway, so clear what earlier test runs sent to the test channel.
-    // Messages to players start switched off, and players left over from earlier runs lose their Slack IDs.
-    await withDb(async db => {
-      await db.query('DELETE FROM slack_sends WHERE target = $1', [ADMIN_CHANNEL]);
-      await db.query(`DELETE FROM flags WHERE key = 'slack_dms'`);
-      await db.query('UPDATE users SET slack_id = NULL WHERE slack_id IS NOT NULL');
-    });
-  }
-  if (round === 3) {
-    const before = posts.length;
-    await new Promise(r => setTimeout(r, 1500));
-    try { assert.equal(posts.length, before, 'a restart on the same build sends nothing new'); console.log('  ok   Slack: a restart does not repeat the deploy note, the digest or any DM'); }
-    catch (e) { failed++; console.log(`  FAIL Slack: a restart does not repeat the deploy note, the digest or any DM\n       ${e.message}`); }
-  }
-  if (round === 2) {
-    for (const [name, fn] of checks) {
-      try { await fn(); console.log(`  ok   ${name}`); }
-      catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e.message}`); }
-    }
-    if (failed) console.log('\nserver log:\n' + s.log());
-  }
+let failed = 0, ran = 0;
+const attempt = async (name, fn) => {
+  ran++;
+  try { await fn(); console.log(`  ok   ${name}`); }
+  catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e.message}`); }
+};
+const start = async (n, extra) => {
+  const s = boot(extra);
+  try { await s.ready; } catch (e) { console.error(`boot ${n} failed:`, e.message); process.exit(1); }
+  return s;
+};
+const mine = checks.filter(([name]) => name.startsWith('Slack:') === (PART === 'slack'));
+const runChecks = async s => { for (const [name, fn] of mine) await attempt(name, fn); if (failed) console.log('\nserver log:\n' + s.log()); };
+
+if (PART === 'core') {
+  const s = await start(1, NO_SLACK);
+  await runChecks(s);
+  await stop(s);
+} else {
+  // Boot 1 has no Slack token, so the bot must stay silent. Boot 2 has one and runs the checks.
+  // Boot 3 has one too, and must not repeat the deploy note or the digest.
+  let s = await start(1, NO_SLACK);
+  await new Promise(r => setTimeout(r, 500));
+  await attempt('Slack: silent without a token', () => assert.equal(posts.length, 0, 'no token, so nothing is sent to Slack'));
+  // This database is a throwaway, so clear what earlier test runs sent to the test channel.
+  // Messages to players start switched off, and players left over from earlier runs lose their Slack IDs.
+  await withDb(async db => {
+    await db.query('DELETE FROM slack_sends WHERE target = $1', [ADMIN_CHANNEL]);
+    await db.query(`DELETE FROM flags WHERE key = 'slack_dms'`);
+    await db.query('UPDATE users SET slack_id = NULL WHERE slack_id IS NOT NULL');
+  });
+  await stop(s);
+  s = await start(2, SLACK_ENV);
+  await runChecks(s);
+  await stop(s);
+  const before = posts.length;
+  s = await start(3, SLACK_ENV);
+  await new Promise(r => setTimeout(r, 1500));
+  await attempt('Slack: a restart does not repeat the deploy note, the digest or any DM', () => assert.equal(posts.length, before, 'a restart on the same build sends nothing new'));
   await stop(s);
 }
-console.log(failed ? `\n${failed} of ${checks.length + 2} checks failed` : `\nall ${checks.length + 2} checks passed`);
+console.log(failed ? `${failed} of ${ran} checks failed` : `all ${ran} checks passed`);
 process.exit(failed ? 1 : 0);

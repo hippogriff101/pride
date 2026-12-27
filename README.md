@@ -232,7 +232,7 @@ To run the API tests, point them at a throwaway Postgres database (they create t
 DATABASE_URL=postgres://.../pride_test npm test
 ```
 
-They boot the server twice, to check the schema is safe to re-run, then check the pages, a full guest run and the anti-cheat guards.
+They run in three parts at the same time, each in its own database: the quiz (pages, runs, leaderboards and the anti-cheat guards), the Slack bot across three boots, and an unreachable database.
 
 To see how it copes with a crowd, `test/load.mjs` has 500 players open the site within three seconds and play a sprint each (local databases only):
 

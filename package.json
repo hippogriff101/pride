@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/smoke.mjs"
+    "test": "node test/run.mjs"
   },
   "engines": {
     "node": ">=22"
