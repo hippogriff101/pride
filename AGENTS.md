@@ -21,7 +21,7 @@ This is a live app with real players at pride.yershon.dev. Read `README.md` firs
 ## Before opening a pull request
 
 - `node --check src/*.js` passes.
-- Run `npm test` (`test/smoke.mjs`) against a throwaway Postgres: `DATABASE_URL=postgres://.../pride_test npm test`. If there's no local Postgres, CI runs it on the pull request against Postgres 16. Say in the pull request which one you relied on.
+- Run `npm test` (`test/run.mjs`, which runs the parts of `test/smoke.mjs` side by side) against a throwaway Postgres: `DATABASE_URL=postgres://.../pride_test npm test`. If there's no local Postgres, CI runs it on the pull request against Postgres 16. Say in the pull request which one you relied on.
 - CI (`.github/workflows/ci.yml`) must pass: **Syntax**, **API tests**, **Docker build** and **Repo rules**. Wait for it with `gh pr checks <n> --watch` before merging into `staging`.
 - When a feature adds or changes an API endpoint, add a check for it to `test/smoke.mjs`.
 - Schema changes are add-only (`src/schema.js` runs on every boot). Never drop or rename a column.
