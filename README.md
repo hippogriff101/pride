@@ -64,7 +64,7 @@ Every UTC day there's one shared set of 10 name-the-flag questions (medium rules
 
 - The day's flags come from an HMAC of the date (`DAILY_SECRET`), so they can't be worked out ahead from the public code. Answer tokens are still random for each run.
 - Signed-in players get **one go a day** (a unique index on `runs (user_id, daily_day)`). Opening it again while it's in progress resumes the same run with the clock still running, so leaving never buys a preview or time. Starting another quiz doesn't abandon it.
-- It has its own board for the day (first-try score, then time) and a streak of days in a row. It earns **no points** and is kept out of personal bests, the points leaderboard and re-scoring, so `src/points.js` is untouched.
+- It has its own board for the day (first-try score, then time) and a streak of days in a row, with a five-week calendar. Every 7 days of a streak earns a freeze (two at most), and a missed day uses one automatically (`src/streak.js`). It earns **no points** and is kept out of personal bests, the points leaderboard and re-scoring, so `src/points.js` is untouched.
 - The result can be copied or shared as text with an emoji grid (🟩 first try, 🟨 second, 🟧 third, 🟥 after the answer was shown) and a link back, which is the player's invite link when referrals are on.
 - Guests can play and share, but aren't on the board. Their result is kept in the browser only.
 - Anti-cheat applies as usual: flagged runs stay off the board until reviewed.
