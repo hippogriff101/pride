@@ -6,6 +6,7 @@ import pg from 'pg';
 import crypto from 'node:crypto';
 import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf, DAILY, dailyNumber, newDailyState, TRICKY, FLAGS, svg } from './quiz.js';
 import { flagStats, trickyFlags, KNOWN_AFTER } from './mastery.js';
+import { badgesFor } from './badges.js';
 import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isAllowed, flagWarnings } from './flags.js';
 import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor, LINK_BONUS } from './points.js';
 import { loadVersion } from './version.js';
@@ -471,6 +472,13 @@ app.post('/api/me/claim', async c => {
   }
   if (kept) { for (const k of ['quiz:', 'daily:', 'week:', 'points']) forget(k); await checkReferral(u.id, c.get('flags')).catch(e => console.error('referral', e)); }
   return c.json({ kept, points });
+});
+
+app.get('/api/me/badges', async c => {
+  const r = needUser(c); if (r) return r;
+  if (!flag(c, 'badges')) return c.json({ error: 'Badges are switched off right now.' }, 403);
+  const u = me(c), { best } = streakFrom((await dailyDays(u.id)).map(d => d.day), today());
+  return c.json(await badgesFor(q, u.id, best, c.get('flags')));
 });
 
 app.get('/api/me/runs', async c => {

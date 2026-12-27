@@ -28,6 +28,7 @@ export const FLAG_DEFS = [
   { key: 'daily', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Daily challenge', desc: 'Ten flags, the same for everyone each day, one go each, with a shareable result and its own board.' },
   { key: 'difficulty_easy', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Easy mode', desc: 'Medium is always available.' },
   { key: 'difficulty_hard', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Hard mode', desc: '' },
+  { key: 'badges', def: 'on', states: ROLLOUT, group: 'Learn', label: 'Badges', desc: 'Badges for things like a first perfect run, a daily streak or knowing every flag. Shown on My scores.' },
   { key: 'flag_guide', def: 'on', states: ROLLOUT, group: 'Learn', label: 'Flag guide', desc: 'A searchable page about every flag: what its colours mean, who made it and when.' },
   { key: 'history', def: 'on', states: ROLLOUT, group: 'Learn', label: 'History timeline', desc: 'A scrolling timeline of LGBTQ+ rights, with a guess-the-year game.' },
   { key: 'slack_dms', def: 'off', states: ROLLOUT, group: 'Slack', label: 'Slack messages to players', desc: 'Daily reminders, weekly recaps and anniversaries by Slack DM, for players who signed in with Hack Club and have not switched them off. Admins only: just admins get them, to try it first. Needs SLACK_BOT_TOKEN.' },

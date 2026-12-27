@@ -121,6 +121,11 @@ body.locked{overflow:hidden}
   .missed a{display:block;border-radius:10px;overflow:hidden;background:var(--soft);color:var(--ink);text-decoration:none;font-size:13px;font-weight:500;line-height:1.2}
   .missed svg{display:block;width:100%;aspect-ratio:3/2}.missed span{display:block;padding:6px 8px 8px}
   .gcard{position:relative}.gknown{position:absolute;top:8px;right:8px;padding:1px 9px;border-radius:99px;background:#15803d;color:#fff;font-size:12px;font-weight:700;font-style:normal}
+  .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .badge{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px;font-size:13px;line-height:1.35;color:var(--mute)}
+  .badge>span{display:block;font-size:30px;line-height:1.2}.badge b{display:block;color:var(--ink);font-size:15px;margin:4px 0 2px}
+  .badge.no{border-style:dashed;background:none}.badge.no>span{filter:grayscale(1);opacity:.45}.badge .meter{margin-top:10px;height:6px}
+  .newbadge{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:14px;padding:10px 14px;margin-top:12px;line-height:1.35}.newbadge>span{font-size:30px}
   .egrid{font-size:22px;letter-spacing:2px;line-height:1.2;white-space:nowrap}
   </style>
   <section id="v-home" hidden>
@@ -409,6 +414,7 @@ body.locked{overflow:hidden}
     <div class="panel" id="mIds" style="margin-top:12px"></div>
     <div class="panel" id="mNotify" hidden style="margin-top:12px"></div>
     <div class="panel invite" id="mInvite" hidden style="margin-top:12px"></div>
+    <div id="mBadges"></div>
     <h2>Personal bests</h2>
     <div id="mBest"></div>
     <h2>Recent runs</h2>
@@ -908,7 +914,7 @@ function finish(res) {
   openOv('ov'); $('again').focus();
   $('again').onclick = () => startRun(q.id, res.difficulty);
   $('sheet').querySelectorAll('a:not([data-signin])').forEach(a => a.addEventListener('click', () => closeOv('ov')));
-  loadMe().catch(() => {});
+  loadMe().catch(() => {}); newBadges();
 }
 
 function finishDaily(res) {
@@ -918,7 +924,7 @@ function finishDaily(res) {
     <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>`;
   openOv('ov'); $('sheet').querySelector('[data-copy]').focus();
   $('sheet').querySelectorAll('a:not([data-signin])').forEach(a => a.addEventListener('click', () => closeOv('ov')));
-  loadMe().catch(() => {});
+  loadMe().catch(() => {}); newBadges();
 }
 
 // ---------- BOARDS ----------
@@ -1023,6 +1029,23 @@ $('mEdit').onclick = () => { $('mForm').hidden = false; $('mInput').value = ME.u
 $('mCancel').onclick = () => { $('mForm').hidden = true; };
 $('mForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('mInput'), $('mCheck'))) renderMe(); };
 
+// ---------- BADGES ----------
+async function renderBadges() {
+  const el = $('mBadges');
+  const bs = FLAGS.badges ? await api('/api/me/badges').catch(() => null) : null;
+  if (!bs) { el.innerHTML = ''; return; }
+  el.innerHTML = `<h2>Badges <span class="muted" style="font-weight:400;font-size:16px">${bs.filter(b => b.got).length} of ${bs.length}</span></h2><div class="badges">${bs.map(b => `<div class="badge ${b.got ? '' : 'no'}"><span aria-hidden="true">${b.icon}</span><b>${esc(b.name)}</b>${esc(b.how)}${b.got ? '' : b.need > 1 ? `<div class="meter" role="img" aria-label="${b.have} of ${b.need}"><i style="width:${b.have / b.need * 100}%"></i></div>` : ''}</div>`).join('')}</div>`;
+}
+// After a run, adds any badge it earned to the results. The ones already seen are remembered on this device.
+async function newBadges() {
+  if (!ME?.username || !FLAGS.badges) return;
+  const mine = R, bs = await api('/api/me/badges').catch(() => null); if (!bs) return;
+  const key = 'pfq-badges-' + ME.username, seen = store.get(key), got = bs.filter(b => b.got);
+  store.set(key, got.map(b => b.key).join());
+  const fresh = seen === null ? (got.length > 3 ? [] : got) : got.filter(b => !seen.split(',').includes(b.key));   // on a new device, don't announce old ones
+  if (R !== mine || !$('ov').classList.contains('on')) return;
+  $('sheet').querySelector('.row')?.insertAdjacentHTML('beforebegin', fresh.map(b => `<div class="newbadge" role="status"><span aria-hidden="true">${b.icon}</span><div><b>New badge: ${esc(b.name)}</b><br><span class="muted">${esc(b.how)}</span></div></div>`).join(''));
+}
 async function renderMe() {
   if (!ME) { location.hash = '#home'; return; }
   $('mName').textContent = ME.username;
@@ -1031,6 +1054,7 @@ async function renderMe() {
   $('mEdit').textContent = ME.canChangeUsername ? 'Change username' : FLAGS.username_changes ? `You can change it again on ${new Date(ME.nextUsernameChange).toLocaleDateString()}` : 'Username changes are off';
   renderInvite();
   renderNotify();
+  renderBadges();
   const linkedN = IDS.filter(i => i.linked).length;
   $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.${LINKB?.on && !LINKB.earned && IDS.filter(i => i.available).length > 1 ? ` <b style="color:var(--acc)">Connect both for +${LINKB.amount} bonus points.</b>` : LINKB?.earned ? ` <span style="color:var(--okt)">+${LINKB.amount} bonus earned for connecting both.</span>` : ''}</p>` +
     IDS.filter(i => i.linked || i.available).map(i => `<div class="idrow"><div><b>${esc(i.label)}</b> ${i.linked ? '<span class="ok">· connected</span>' : ''}</div>
