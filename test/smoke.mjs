@@ -347,6 +347,10 @@ check('reminders: sent once, only to players who asked, are around and have not 
     const tag = Date.now().toString(36), sub = (p, path, extra = {}) => api('/api/me/push', { method: 'POST', as: p.as, body: { endpoint: FAKE + '/push/' + path, keys: goodKeys(), tz: 'Europe/London', ...extra } });
     const a = await signedIn(db, 'pa_' + tag, false), played = await signedIn(db, 'pp_' + tag, false), away = await signedIn(db, 'pw_' + tag, false), gone = await signedIn(db, 'pg_' + tag, false);
     await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date)`, [played.id]);
+    // Played today where they live, though it was the last UTC day's daily, like a lunchtime game in New York.
+    const abroad = await signedIn(db, 'pn_' + tag, false);
+    await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date - 1)`, [abroad.id]);
+    assert.equal((await sub(abroad, tag + '/abroad')).status, 200);
     const bad = await api('/api/me/push', { method: 'POST', as: a.as, body: { endpoint: 'https://example.com/x', keys: goodKeys() } }); assert.equal(bad.status, 400, 'only real push services');
     assert.equal((await sub(a, 'x', { keys: { p256dh: 'no', auth: 'no' } })).status, 400);
     // Subscribing counts as being around today, so this one is moved to last month straight after, before it's due.
@@ -361,6 +365,7 @@ check('reminders: sent once, only to players who asked, are around and have not 
     assert.equal((await db.query('SELECT 1 FROM push_subs WHERE user_id = $1', [gone.id])).rowCount, 0, 'an expired one is forgotten');
     await api('/api/me/push/off', { method: 'POST', as: a.as, body: { endpoint: FAKE + '/push/' + tag + '/a' } });
     assert.equal((await api('/api/me/push', { as: a.as })).json.endpoints.length, 0);
+    await sub(a, tag + '/again'); await new Promise(r => setTimeout(r, 1200)); assert.ok(!mine().includes('again'), 'off and on again is still one a day');
   });
 });
 check('daily leaderboard responds', async () => {

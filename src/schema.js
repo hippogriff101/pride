@@ -181,4 +181,5 @@ CREATE TABLE IF NOT EXISTS push_subs (
   last_sent_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
 `;
