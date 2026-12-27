@@ -5,11 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pride flag quiz</title>
 <meta name="description" content="A Seterra-style quiz for LGBTQ+ pride flags. Find, name, type and rebuild flags on easy, medium or hard, chase speedruns and climb the Hack Club leaderboard.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Pride flag quiz">
+<meta property="og:title" content="How many pride flags can you name?"><meta property="og:description" content="A new challenge every day. Free, no ads, no account needed.">
+<meta property="og:url" content="https://pride.yershon.dev/"><meta property="og:image" content="https://pride.yershon.dev/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="How many pride flags can you name? Six pride flags in a row."><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f2fb" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#170f20" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-180.png"><meta name="apple-mobile-web-app-title" content="Pride quiz">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--soft:light-dark(#efe8f7,#2d2140);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--ok1:#1f9d55;--ok2:#d9a900;--ok3:#ef7600;--bad:#d7263d;--easy:#1f9d55;--medium:#d98a00;--hard:#d7263d}
+@font-face{font-family:Rubik;src:url(/fonts/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:#f6f2fb;--card:#fff;--soft:#efe8f7;--ink:#1d1230;--mute:#6a5f78;--line:#e2d9ec;--acc:#c1006a;--ok1:#15803d;--ok2:#d9a900;--ok3:#ef7600;--bad:#d7263d;--easy:#1f9d55;--medium:#d98a00;--hard:#d7263d;--on:#fff;--okt:#15803d;--badt:#c01c33}
+@media (prefers-color-scheme:dark){:root{--bg:#170f20;--card:#241a31;--soft:#2d2140;--ink:#f4eefb;--mute:#ab9fbc;--line:#3a2c4b;--acc:#ff63b0;--on:#22091a;--okt:#4ade80;--badt:#ff8a98}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
@@ -19,7 +26,7 @@ a{color:var(--acc)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
 .edge{display:flex;height:8px}.edge i{flex:1}
 .btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);white-space:nowrap}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .btn.big{min-height:54px;font-size:18px;padding:0 28px;border-radius:14px}
 .btn.ghost{background:none;border-color:transparent;color:var(--mute)}
 .btn:disabled{opacity:.55}
@@ -28,10 +35,10 @@ a{color:var(--acc)}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-decoration:none;font-weight:500;color:var(--mute)}
 .back:hover{color:var(--ink)}
 .notice{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
-.notice.bad{border-color:var(--bad);color:var(--bad)}
+.notice.bad{border-color:var(--badt);color:var(--badt)}
 .notice.warn{border-color:var(--medium)}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;background:var(--soft);white-space:nowrap;color:var(--ink)}
-.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
+.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--soft);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--mute))}
 .seg{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
 .seg button{border:0;background:none;padding:0 16px;min-height:40px;border-radius:9px;font-weight:500;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
@@ -45,7 +52,7 @@ th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
 tr:last-child td{border-bottom:0}
 th{font-size:13px;color:var(--mute);font-weight:500}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.mine td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+tr.mine td{background:var(--soft)}
 .empty{padding:26px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px;border:1px dashed var(--line)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -58,9 +65,18 @@ nav.main a:hover{color:var(--ink)}
 nav.main a.on{background:var(--soft);color:var(--ink)}
 .who{display:flex;align-items:center;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border-radius:10px;background:var(--soft);font-weight:500;text-decoration:none;color:var(--ink)}
-.chip b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;font-size:13px}
-@media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}}
-main{padding-bottom:64px}
+.chip b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--on);font-size:13px}
+@media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}
+  .who{max-width:62%}.who .chip{max-width:100%}.who .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#logout{display:none}td:not(.n){overflow-wrap:anywhere}
+  .wideonly{display:none}th,td{padding:10px}}
+/* While playing, the flags get the room: no menu or notices on small screens. */
+@media(max-width:640px),(max-height:520px){body.playing header,body.playing #banner,body.playing .envbar{display:none}}
+@media(max-width:370px){th,td{padding:9px 7px}.seg button{padding:0 11px}.who .chip{max-width:150px}}
+@media(hover:none){#qEnter,.opts kbd{display:none!important}}
+main{padding-bottom:64px;min-height:70vh}
+body.locked{overflow:hidden}
+.net{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;max-width:92vw;padding:10px 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:500;box-shadow:0 10px 30px -12px #000a}
+.load{padding:60px 0;text-align:center;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -81,6 +97,8 @@ main{padding-bottom:64px}
 
 <main class="wrap">
   <div id="banner"></div>
+  <div id="boot" class="load" role="status">Loading the flags…</div>
+  <noscript><p class="notice warn">The quiz needs JavaScript. Switch it on and reload the page to play.</p></noscript>
 
   <!-- HOME -->
   <style>
@@ -99,23 +117,42 @@ main{padding-bottom:64px}
   .qc .best{font-weight:500;color:var(--acc)}
   .qc.off{opacity:.5;pointer-events:none}
   .dcard{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:18px 0 4px;padding:16px 18px;border-radius:16px;border:1px solid var(--line);background:var(--card);text-decoration:none;color:var(--ink);position:relative;overflow:hidden}
+  #weekCard:empty,#trickyCard:empty{display:none}.cards3 .dcard{height:100%}.wcard::before{background:var(--acc)!important}
   .dcard::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:linear-gradient(#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
   .dcard .t{flex:1 1 260px;padding-left:6px}.dcard .t b{display:block;font-size:18px}.dcard .t span{color:var(--mute);font-size:14px}
   .dcard:hover{box-shadow:0 10px 24px -16px #0007}
-  .egrid{font-size:22px;letter-spacing:2px;line-height:1.2;white-space:nowrap}
+  .cards3{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:12px}.cards3 .dcard{margin:0;align-content:center}
+  .meter{height:8px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .missed{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:10px 0}
+  .missed>*{display:block;border-radius:10px;overflow:hidden;background:var(--soft);color:var(--ink);text-decoration:none;font-size:13px;font-weight:500;line-height:1.2}
+  .missed svg{display:block;width:100%;aspect-ratio:3/2}.missed span{display:block;padding:6px 8px 8px}
+  .gcard{position:relative}.gknown{position:absolute;top:8px;right:8px;padding:1px 9px;border-radius:99px;background:#15803d;color:#fff;font-size:12px;font-weight:700;font-style:normal}
+  .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .badge{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px;font-size:13px;line-height:1.35;color:var(--mute)}
+  .badge>span{display:block;font-size:30px;line-height:1.2}.badge b{display:block;color:var(--ink);font-size:15px;margin:4px 0 2px}
+  .badge.no{border-style:dashed;background:none}.badge.no>span{filter:grayscale(1);opacity:.45}.badge .meter{margin-top:10px;height:6px}
+  .newbadge{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:14px;padding:10px 14px;margin-top:12px;line-height:1.35}.newbadge>span{font-size:30px}
+  .egrid{font-size:clamp(15px,4.8vw,22px);letter-spacing:1px;line-height:1.2;white-space:nowrap}
   </style>
   <section id="v-home" hidden>
     <div class="hero">
-      <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score, and finish fast for a speed bonus. Your best run on each quiz counts towards the points leaderboard.</p></div>
+      <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score, and finish fast for a speed bonus. Your best run on each quiz counts towards the points leaderboard. Free, no ads, no account needed.</p></div>
       <div class="diffbox"><div class="seg" id="homeDiff" role="group" aria-label="Difficulty"></div><small id="homeDiffBlurb"></small></div>
     </div>
     <div id="dailyCard"></div>
+    <div class="cards3"><div id="weekCard"></div><div id="trickyCard"></div></div>
     <div id="groups"></div>
   </section>
 
   <!-- DAILY -->
   <style>
   .dshare{white-space:pre-wrap;font:15px/1.5 ui-monospace,monospace;background:var(--soft);border-radius:12px;padding:12px 14px;margin:12px 0}
+  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;max-width:340px;margin-top:10px}
+  .cal span{font-size:12px;color:var(--mute);text-align:center}
+  .cal i{font-style:normal;font-size:13px;font-weight:500;display:grid;place-items:center;aspect-ratio:1;border-radius:9px;background:var(--soft);color:var(--mute)}
+  .cal i.p{background:#a9e5bd;color:#0d3b1e}.cal i.pp{background:#15803d;color:#fff}.cal i.f{background:#bfe3ff;color:#0b3557}
+  .cal i.t{outline:2px solid var(--acc);outline-offset:1px}.cal i.x{background:none}
   .dstat{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin:8px 0}
   .dstat .bigN{font-size:48px;font-weight:700;color:var(--acc);line-height:1}
   </style>
@@ -127,6 +164,8 @@ main{padding-bottom:64px}
         <p class="muted" style="margin:0">Ten flags, the same for everyone today. Name each one from four choices. You get one go, and your score is how many you get right first time, with time as the tie-breaker.</p>
         <div id="dStatus" style="margin-top:16px"></div>
         <p class="muted" style="margin:14px 0 0;font-size:14px" data-countdown></p>
+        <div id="dRemind"></div>
+        <div id="dStreak"></div>
       </div>
       <div>
         <h2 style="margin-top:0">Today's board</h2>
@@ -171,7 +210,7 @@ main{padding-bottom:64px}
 
   <!-- PLAY -->
   <style>
-  .bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+  .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
   .ask{flex:1 1 260px}.ask small{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mute);font-size:14px}
   .ask b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.15;font-weight:700;color:var(--acc)}
   .stats{display:flex;gap:20px;font-variant-numeric:tabular-nums}
@@ -184,10 +223,12 @@ main{padding-bottom:64px}
   .card.done .lbl{display:block}.card.done{cursor:default}
   .card.done::after{content:"";position:absolute;inset:0;border-radius:12px;box-shadow:inset 0 0 0 4px var(--st)}
   .ok1{--st:var(--ok1)}.ok2{--st:var(--ok2)}.ok3{--st:var(--ok3)}.bad{--st:var(--bad)}
-  .ok2 .lbl{color:#1d1230}
+  .ok2 .lbl,.ok3 .lbl{color:#1d1230}
   .no{animation:shake .35s}
   @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
-  .hint{animation:pulse .8s infinite alternate}
+  /* In a block of its own: an older browser would accept color-mix with a variable in it, then show nothing at all. */
+  @supports (background:color-mix(in srgb,red,blue)){.bar{background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.atag{background:color-mix(in srgb,var(--acc) 15%,transparent)}tr.mine td{background:color-mix(in srgb,var(--acc) 12%,transparent)}}
+  .hint{box-shadow:0 0 0 5px var(--bad);animation:pulse .8s infinite alternate}   /* the ring is for people who turn motion off */
   @keyframes pulse{to{box-shadow:0 0 0 5px var(--bad),0 0 22px var(--bad)}}
   .solo{max-width:720px;margin:0 auto}
   .big{border-radius:14px;overflow:hidden;box-shadow:0 14px 40px -18px #0008;margin-bottom:18px}
@@ -202,11 +243,14 @@ main{padding-bottom:64px}
   .typer input{flex:1 1 220px;font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
   .msg{min-height:28px;margin:10px 0 0;font-weight:500}
   .build{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;box-shadow:0 14px 40px -18px #0008;aspect-ratio:3/2;margin-bottom:14px;background:repeating-linear-gradient(45deg,var(--card),var(--card) 10px,var(--line) 10px,var(--line) 20px)}
-  .build button{flex:1;border:0;border-bottom:1px dashed #0003;padding:0;font-size:13px;color:#0008}
+  .build button{flex:1;border:0;border-bottom:1px dashed #0003;padding:0;font-size:14px;font-weight:500;color:#000}
   .build button.sel{outline:4px solid var(--acc);outline-offset:-4px}
   .pal{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
   .pal button{width:48px;height:48px;border-radius:12px;border:2px solid var(--line)}
-  @media(max-width:600px){.board{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.stats{gap:14px}.opts,.opts.three{grid-template-columns:minmax(0,1fr)}}
+  @media(max-height:520px) and (orientation:landscape){.big{max-width:min(100%,calc(46vh*1.5));margin-inline:auto}.build{max-width:min(100%,calc(46vh*1.5));margin-inline:auto;width:100%}.sheet{padding:18px}}
+  @media(max-width:600px){.typing .big{max-width:270px;margin:0 auto 12px}.typing .typer{gap:8px}.typing .typer input{flex:1 1 100%}.typing .typer .btn{flex:1}
+  .bar{padding-top:6px;padding-bottom:6px;gap:4px 14px}.ask{flex:1 1 100%}.stats{flex:1;justify-content:space-between}.stats div{text-align:left}.stats span{font-size:12px}.stats strong{font-size:17px}
+  .board{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.stats{gap:14px}.opts,.opts.three{grid-template-columns:minmax(0,1fr)}}
   </style>
   <section id="v-play" hidden>
     <div class="bar">
@@ -249,7 +293,9 @@ main{padding-bottom:64px}
         <input class="gsearch" id="gSearch" type="search" placeholder="Search, e.g. enby, ace or 1999" aria-label="Search flags" autocomplete="off">
         <div class="seg" id="gSet" role="group" aria-label="Group"></div>
       </div>
+      <div id="gKnow"></div>
       <div id="gList"></div>
+      <p class="muted" style="margin-top:20px">Is a flag missing, or something here not right? <a href="https://github.com/hippogriff101/pride/issues/new?title=Flag%20suggestion">Suggest it on GitHub</a> or email <a href="mailto:pride@yershon.dev?subject=Flag%20suggestion">pride@yershon.dev</a>.</p>
     </div>
     <div id="gOne" hidden></div>
   </section>
@@ -280,7 +326,7 @@ main{padding-bottom:64px}
   .hit.now .hcard{text-align:center;border-top:0;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(90deg,#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982) border-box;border:3px solid transparent}
   .htl.js .hit{opacity:0;transform:translateY(18px);transition:opacity .45s ease-out,transform .45s ease-out}
   .htl.js .hit.seen{opacity:1;transform:none}
-  .k-win{--k:var(--ok1)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--bad)}
+  .k-win{--k:var(--okt)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--badt)}
   .hguess{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
   .hguess .btn{min-height:40px;padding:0 14px;font-variant-numeric:tabular-nums}
   .hguess .btn:disabled{opacity:.5}.hguess .btn.right,.hguess .btn.wrong{opacity:1}
@@ -314,7 +360,8 @@ main{padding-bottom:64px}
   <section id="v-boards" hidden>
     <h1>Leaderboards</h1>
     <div class="seg" id="bTab" role="group" aria-label="Leaderboard type" style="margin-bottom:12px">
-      <button data-t="points" aria-pressed="true" id="bTabPoints">Points</button>
+      <button data-t="week" aria-pressed="false" id="bTabWeek">This week</button>
+      <button data-t="points" aria-pressed="true" id="bTabPoints">All time</button>
       <button data-t="quiz" aria-pressed="false">By quiz</button>
     </div>
     <div class="tools" id="bTools">
@@ -331,11 +378,11 @@ main{padding-bottom:64px}
   <!-- ME -->
   <style>
   .namecard{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
-  .namecard .big-name{font-size:28px;font-weight:700}
+  .namecard .big-name{overflow-wrap:anywhere;font-size:28px;font-weight:700}
   .uform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin-top:14px}
   .uform input{font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);flex:1 1 220px}
   .ucheck{min-height:24px;margin:6px 0 0;font-size:14px}
-  .ucheck.ok{color:var(--ok1)}.ucheck.no{color:var(--bad)}
+  .ucheck.ok{color:var(--okt)}.ucheck.no{color:var(--badt)}
   .invite h2{margin:0 0 6px}
   .linkrow{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
   .linkrow input{flex:1 1 260px;font-size:15px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-family:ui-monospace,monospace}
@@ -346,7 +393,9 @@ main{padding-bottom:64px}
   .brk span{color:var(--mute)}.brk b{text-align:right}
   .idrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
   .idrow:first-of-type{border-top:0}
-  .idrow .ok{color:var(--ok1);font-weight:500}
+  .idrow .ok{color:var(--okt);font-weight:500}
+  .nrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+  .nrow input{flex:none;width:22px;height:22px;accent-color:var(--acc);cursor:pointer}
   .provs{display:flex;flex-direction:column;gap:10px;margin-top:16px}
   .provs a{min-height:54px;font-size:17px}
   .envbar{background:#ffd400;color:#1d1230;font-weight:700;text-align:center;font-size:14px;padding:8px 12px;border-bottom:3px dashed #1d1230}
@@ -355,7 +404,7 @@ main{padding-bottom:64px}
   footer .cols{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:24px;padding:28px 0 18px}
   footer b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
   footer ul{list-style:none;margin:0;padding:0}footer li{margin:4px 0}
-  footer a{color:var(--mute);text-decoration:none}footer a:hover{color:var(--acc);text-decoration:underline}
+  footer a{color:var(--mute);text-decoration:none}footer .cols>div:first-child a{text-decoration:underline}footer a:hover{color:var(--acc);text-decoration:underline}
   footer .meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;padding:14px 0 36px;border-top:1px solid var(--line);font-size:13px}
   footer code{font:12px ui-monospace,monospace;background:var(--soft);padding:2px 6px;border-radius:6px;color:var(--ink)}
   @media(max-width:640px){footer .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}footer .cols>div:first-child{grid-column:1/-1}}
@@ -364,7 +413,7 @@ main{padding-bottom:64px}
     <h1>My scores</h1>
     <div class="panel namecard">
       <div><span class="muted">Your username</span><div class="big-name" id="mName"></div></div>
-      <button class="btn" id="mEdit">Change username</button>
+      <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn" id="mEdit">Change username</button><button class="btn ghost" data-logout>Sign out</button></div>
     </div>
     <form class="panel" id="mForm" hidden style="margin-top:12px">
       <label for="mInput"><b>New username</b></label>
@@ -373,14 +422,17 @@ main{padding-bottom:64px}
       <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -. You can change it once a week.</p>
     </form>
     <div class="panel" id="mIds" style="margin-top:12px"></div>
+    <div class="panel" id="mRemind" hidden style="margin-top:12px"></div>
+    <div class="panel" id="mNotify" hidden style="margin-top:12px"></div>
     <div class="panel invite" id="mInvite" hidden style="margin-top:12px"></div>
+    <div id="mBadges"></div>
     <h2>Personal bests</h2>
     <div id="mBest"></div>
     <h2>Recent runs</h2>
     <div id="mRuns"></div>
     <details class="panel" style="margin-top:30px"><summary style="cursor:pointer;font-weight:500">Delete my account</summary>
       <p class="muted">This deletes your username, scores, referral bonuses and sign-in links for good. Type your username to confirm.</p>
-      <form class="uform" id="delForm"><input id="delInput" autocomplete="off" aria-label="Your username"><button class="btn" style="border-color:var(--bad);color:var(--bad)">Delete everything</button></form>
+      <form class="uform" id="delForm"><input id="delInput" autocomplete="off" aria-label="Your username"><button class="btn" style="border-color:var(--badt);color:var(--badt)">Delete everything</button></form>
       <p class="ucheck no" id="delMsg"></p>
     </details>
   </section>
@@ -393,6 +445,7 @@ main{padding-bottom:64px}
       <div class="uform"><input id="wInput" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Username" placeholder="e.g. rainbow_rex"><button class="btn pri">Let's go</button></div>
       <p class="ucheck" id="wCheck"></p>
       <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -.</p>
+      <p style="margin:14px 0 0"><button type="button" class="btn ghost" data-logout style="padding:0">Not now, sign out</button></p>
     </form>
   </section>
 </main>
@@ -413,6 +466,8 @@ main{padding-bottom:64px}
   <div class="provs" id="provs"></div>
   <div class="row"><button class="btn ghost" id="signClose">Cancel</button></div>
 </div></div>
+<p class="sr" id="heard" role="status"></p>
+<div class="net" id="net" role="status" hidden></div>
 <footer><div class="wrap">
   <div class="cols">
     <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
@@ -426,13 +481,21 @@ main{padding-bottom:64px}
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const fmt = ms => { if (ms == null) return '—'; const s = ms / 1000, m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+const fmt = ms => { if (ms == null) return '—'; const t = Math.round(ms / 100); return `${Math.floor(t / 600)}:${(t % 600 / 10).toFixed(1).padStart(4, '0')}`; };
 const api = async (path, body) => {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; e.body = j; throw e; }
-  return j;
+  // Give up on a dead connection after 15s instead of waiting for ever.
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    let r;
+    try { r = await fetch(path, body === undefined ? { signal: stop.signal } : { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+    catch { const e = new Error("Can't reach the quiz. Check your connection and try again."); e.offline = true; throw e; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; e.body = j; e.offline = r.status >= 502 && r.status <= 504 && !j.error; throw e; }
+    return j;
+  } finally { clearTimeout(timer); }
 };
+let netT, netKeep = false;   // keep: good news that should outlast a change of page
+function say(text, ms, keep = false) { clearTimeout(netT); netKeep = keep; $('net').textContent = text; $('net').hidden = !text; if (ms) netT = setTimeout(() => say(''), ms); }
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const STRIPES = { all: ['E40303','FF8C00','FFED00','008026','004CFF','732982'], s: ['D60270','D60270','9B4F96','0038A8','0038A8'], g: ['5BCEFA','F5A9B8','FFFFFF','F5A9B8','5BCEFA'], c: ['000000','784F17','E40303','FF8C00','FFED00','008026','004CFF','732982'],
   'type-all': ['FCF434','FFFFFF','9C59D1','2C2C2C'], 'sprint-10': ['FF218C','FFD800','21B1FF'], 'colour-builder': ['D52D00','FF9A56','FFFFFF','D362A4','A30262'] };
@@ -450,13 +513,25 @@ let DIFF = store.get('pfq-diff') || 'medium';
 const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
 const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
-async function loadMe() {
-  const [j, d] = await Promise.all([api('/api/me'), api('/api/daily').catch(() => null)]);
+// Runs finished as a guest are remembered on this device for a day, so signing in can keep them.
+const guestRuns = () => { try { return JSON.parse(store.get('pfq-guest') || '[]').filter(x => Date.now() - x.at < 864e5); } catch { return []; } };
+async function claimGuestRuns() {
+  const runs = guestRuns(); if (!ME?.username || !runs.length) return;
+  try {
+    const r = await api('/api/me/claim', { runs });
+    store.set('pfq-guest', '[]');
+    if (!r.kept) return;
+    await loadMe();
+    return `${r.kept === 1 ? 'The run you finished as a guest is' : `The ${r.kept} runs you finished as a guest are`} now on your account.`;
+  } catch {}   // kept for the next visit
+}
+async function loadMe(got) {
+  const [j, d] = got || await Promise.all([api('/api/me'), api('/api/daily').catch(() => DAILY)]);
   DAILY = d;
   ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null; PRACTICE_TODAY = j.practiceToday || 0; IDS = j.identities || []; LINKB = j.linkBonus || null;
   BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
-    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
+    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b><span>${esc(ME.username)}</span></a>` : ''}<button class="btn ghost" id="logout" data-logout>Sign out</button>`
     : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
   $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily; $('navFlags').hidden = !FLAGS.flag_guide; $('navHistory').hidden = !FLAGS.history;
   document.querySelectorAll('[data-me-link]').forEach(a => a.parentElement.hidden = !ME?.username);
@@ -464,6 +539,7 @@ async function loadMe() {
   document.querySelectorAll('[data-guide-link]').forEach(a => a.parentElement.hidden = !FLAGS.flag_guide);
   document.querySelectorAll('[data-history-link]').forEach(a => a.parentElement.hidden = !FLAGS.history);
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
+  document.querySelectorAll('footer a[href^="#boards"]').forEach(a => { a.parentElement.hidden = $('navBoards').hidden; });
   const notes = [];
   const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.', closed: 'New sign-ups are closed right now. Check back soon.' }[new URLSearchParams(location.search).get('signin')];
   const linked = { ok: ['', 'Connected! You can now sign in either way.'], taken: ['bad', "That account is already linked to a different player here, so it can't be connected to this one."], already: ['bad', 'You already have one of those connected.'], failed: ['bad', "Couldn't connect that account. Try again in a moment."] }[new URLSearchParams(location.search).get('link')];
@@ -473,21 +549,55 @@ async function loadMe() {
   if (FLAGS.maintenance && !ME?.admin) notes.push(`<p class="notice warn">The quiz is down for maintenance, so runs can't start right now. Leaderboards still work.</p>`);
   if (ME?.banned) notes.push(`<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`);
   else if (!ME && INVITER) notes.push(`<p class="notice"><b>${esc(INVITER.inviter)}</b> invited you! <a href="#" data-signin>Sign in</a>, finish ${INVITER.qualifyRuns} runs, and you'll both get bonus points (${INVITER.joinerPoints} for you).</p>`);
-  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="#" data-signin>Sign in</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="#" data-signin>Sign in</a> to play.</p>`);
+  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest. <a href="#" data-signin>Sign in</a> within a day to keep your scores and join the leaderboards.</p>` : `<p class="notice"><a href="#" data-signin>Sign in</a> to play.</p>`);
   $('banner').innerHTML = notes.join('');
-  const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.href = '/'; };
 }
 
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-logout]')) return;
+  try {
+    const sub = await thisSub();
+    await api('/auth/logout', { endpoint: sub?.endpoint });   // takes this device's reminders with it
+    await sub?.unsubscribe().catch(() => {});
+    location.href = '/';
+  } catch (err) { say(err.message, 4000); }
+});
+
+// ---------- dialogs ----------
+// While one is open the page behind can't be scrolled, clicked or tabbed into, and closing it puts focus back.
+let backTo = null;
+function openOv(id, from) {   // from: what was clicked, because Safari doesn't focus a link when you click it
+  if (!document.querySelector('.ov.on')) backTo = from || document.activeElement;
+  $(id).classList.add('on'); document.body.classList.add('locked');
+  document.querySelectorAll('body > header, body > main, body > footer').forEach(x => { x.inert = true; });
+}
+function closeOv(id) {
+  if (!$(id).classList.contains('on')) return;
+  $(id).classList.remove('on');
+  if (document.querySelector('.ov.on')) return;
+  document.body.classList.remove('locked');
+  document.querySelectorAll('body > header, body > main, body > footer').forEach(x => { x.inert = false; });
+  if (backTo?.isConnected) backTo.focus({ preventScroll: true });
+  backTo = null;
+}
+document.addEventListener('keydown', e => {
+  const box = [...document.querySelectorAll('.ov.on')].pop(); if (!box || e.key !== 'Tab') return;
+  // Moved by hand, because Safari skips links and buttons unless a setting is on.
+  const f = [...box.querySelectorAll('a[href],button:not(:disabled),input')], at = f.indexOf(document.activeElement);
+  if (!f.length) return;
+  e.preventDefault(); f[(at + (e.shiftKey ? (at < 0 ? 0 : -1) : 1) + f.length) % f.length].focus();
+});
+
 // ---------- sign-in chooser ----------
-function openSignin() {
+function openSignin(from) {
   if (PROVIDERS.length === 1) { location.href = PROVIDERS[0].key === 'hca' ? '/auth/login' : `/auth/${PROVIDERS[0].key}/login`; return; }
   $('provs').innerHTML = PROVIDERS.length ? PROVIDERS.map(p => `<a class="btn ${p.key === 'hca' ? 'pri' : ''}" href="${p.key === 'hca' ? '/auth/login' : `/auth/${esc(p.key)}/login`}">Sign in with ${esc(p.label)}</a>`).join('') : '<p class="notice bad">Sign-in is switched off right now.</p>';
-  $('signOv').classList.add('on');
+  openOv('signOv', from);
   $('provs').querySelector('a')?.focus();
 }
-document.addEventListener('click', e => { const a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignin(); } });
-$('signClose').onclick = () => $('signOv').classList.remove('on');
-$('signOv').onclick = e => { if (e.target.id === 'signOv') $('signOv').classList.remove('on'); };
+document.addEventListener('click', e => { const a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignin(a); } });
+$('signClose').onclick = () => closeOv('signOv');
+$('signOv').onclick = e => { if (e.target.id === 'signOv') closeOv('signOv'); };
 
 // ---------- difficulty ----------
 function diffSeg(el, cur, onPick) {
@@ -503,7 +613,7 @@ function renderHome() {
   diffSeg($('homeDiff'), DIFF, id => { setDiff(id); renderHome(); });
   $('homeDiffBlurb').textContent = diffBlurb(DIFF);
   const groups = [['Find the flag', q => q.mode === 'find'], ['Name the flag', q => q.mode === 'name' && !q.count], ['Challenges', q => q.mode === 'type' || q.mode === 'colour' || q.count]];
-  renderDailyCard();
+  renderDailyCard(); renderWeekCard(); renderTrickyCard();
   $('groups').innerHTML = groups.map(([t, fn]) => {
     const qs = QUIZZES.filter(fn); if (!qs.length) return '';
     return `<h2>${t}</h2><div class="grid">${qs.map(q => {
@@ -539,12 +649,16 @@ function dailyResultHtml(r, number, streak, guest) {
   return `<div class="dstat"><span class="bigN">${r.firstTry}/${r.total}</span><span>first try in <b>${fmt(r.durationMs)}</b></span>${r.rank ? `<span>#${r.rank} today</span>` : ''}${streak > 1 ? `<span>🔥 ${streak}-day streak</span>` : ''}</div>
     <div class="egrid" role="img" aria-label="${r.firstTry} of ${r.total} right first time">${gridOf(r)}</div>
     ${r.flagged ? "<p class=\"muted\">This run was unusually fast, so it's waiting for a quick check before it shows on the board.</p>" : ''}
-    ${guest ? `<p class="muted">Guest run, so it isn't on the board. <a href="#" data-signin>Sign in</a> to join tomorrow's.</p>` : ''}${shareBox(shareText(r, number, streak))}`;
+    ${guest ? `<p class="muted">You played as a guest. <a href="#" data-signin>Sign in</a> today to put this on the board and start your streak.</p>` : ''}${shareBox(shareText(r, number, streak))}`;
 }
+let rolling = false;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickCountdown(); });
 function tickCountdown() {
   if (!DAILY) return;
   const ms = Date.parse(DAILY.nextAt) - Date.now();
-  const txt = ms <= 0 ? 'A new daily is out. Reload the page to play it.' : `Next daily in ${Math.floor(ms / 3600e3)}h ${Math.floor(ms / 60e3) % 60}m (midnight UTC).`;
+  // Past midnight UTC there's a new daily. Fetch it, on whichever page is showing it.
+  if (ms <= 0 && !rolling && !document.hidden) { rolling = true; loadMe().then(() => { if (!$('v-daily').hidden) renderDaily(); if (!$('v-home').hidden) renderDailyCard(); }).catch(() => {}).finally(() => setTimeout(() => { rolling = false; }, 20e3)); }
+  const txt = ms <= 0 ? 'A new daily is out!' : `Next daily in ${Math.floor(ms / 3600e3)}h ${Math.floor(ms / 60e3) % 60}m (midnight UTC).`;
   document.querySelectorAll('[data-countdown]').forEach(e => { e.textContent = txt; });
 }
 setInterval(tickCountdown, 30e3);
@@ -559,6 +673,71 @@ function renderDailyCard() {
     : `Ten flags, the same for everyone. One go a day.${DAILY.streak && !DAILY.played ? ` 🔥 ${DAILY.streak}-day streak: play today to keep it.` : ''}`;
   el.innerHTML = `<a class="dcard" href="#daily"><span class="t"><b>Daily challenge #${DAILY.number}</b><span>${esc(sub)}</span></span>${right}</a>`;
 }
+// Five weeks, Monday to Sunday, ending with this week.
+function renderStreak(d) {
+  const el = $('dStreak');
+  if (!ME) { el.innerHTML = d.enabled ? `<h2>Start a streak</h2><p class="muted" style="margin:0"><a href="#" data-signin>Sign in</a> and each day you play adds to your streak. Every ${d.freezeEvery} days earns a freeze, so one missed day won't end it.</p>` : ''; return; }
+  const DAY = 864e5, now = Date.parse(d.day + 'T00:00:00Z'), end = now + (6 - (new Date(now).getUTCDay() + 6) % 7) * DAY, got = Object.fromEntries(d.days.map(x => [x.day, x.score]));
+  let cells = '';
+  for (let t = end - 34 * DAY; t <= end; t += DAY) {
+    const day = new Date(t).toISOString().slice(0, 10), n = new Date(t).getUTCDate(), date = new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    const s = got[day], c = t > now ? 'x' : s !== undefined ? (s === 100 ? 'pp' : 'p') : d.frozen.includes(day) ? 'f' : '';
+    const what = t > now ? 'to come' : s !== undefined ? s + '%' : c === 'f' ? 'saved by a freeze' : t === now ? 'not played yet' : 'not played';
+    cells += `<i class="${c}${t === now ? ' t' : ''}" title="${esc(date)}: ${what}" role="img" aria-label="${esc(date)}: ${what}">${c === 'f' ? '❄' : n}</i>`;
+  }
+  el.innerHTML = `<h2>Your streak</h2><div class="istats"><div><span>Streak</span><b>${d.streak ? '🔥 ' : ''}${d.streak}</b></div><div><span>Best</span><b>${d.best}</b></div><div><span>Freezes</span><b>${d.freezes ? '❄ ' : ''}${d.freezes}</b></div></div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span aria-hidden="true">${x}</span>`).join('')}${cells}</div>
+    <p class="muted" style="font-size:14px;margin:10px 0 0">Every ${d.freezeEvery} days in a row earns a freeze (up to ${d.freezeMax}). Miss a day and one is used for you, so your streak carries on.</p>`;
+}
+// ---------- REMINDERS AND INSTALLING ----------
+// Nothing is asked for until the player presses the button.
+let installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = false; }); });
+addEventListener('appinstalled', () => { installer = null; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = true; }); });
+const worker = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
+// A tapped reminder asks this page to open the daily. In the middle of a quiz it only mentions it.
+navigator.serviceWorker?.addEventListener?.('message', e => {
+  if (e.data?.open !== '#daily') return;
+  if (R && !R.finished) say("Today's daily is waiting for when you finish this one.", 6000); else go('#daily');
+});
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushable = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
+const thisSub = async () => (await worker)?.pushManager?.getSubscription().catch(() => null) || null;
+async function pushOn(key) {
+  const reg = await worker; if (!reg) throw new Error("Notifications aren't available in this browser window.");
+  if (await Notification.requestPermission() !== 'granted') throw new Error("Notifications are blocked. Allow them for this site in your browser's settings, then try again.");
+  await navigator.serviceWorker.ready;
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+  let sub;
+  try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }); }
+  catch (e) {
+    const old = await reg.pushManager.getSubscription(); if (!old) throw new Error("This browser couldn't set up notifications.");
+    await old.unsubscribe(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });   // made with an older key
+  }
+  await api('/api/me/push', { ...sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+}
+async function pushOff() { const sub = await thisSub(); if (!sub) return; await api('/api/me/push/off', { endpoint: sub.endpoint }); await sub.unsubscribe().catch(() => {}); }
+// quiet: on the Daily page, where it disappears once it's on.
+async function renderRemind(el, quiet) {
+  const info = ME?.username && FLAGS.push ? await api('/api/me/push').catch(() => null) : null;
+  const sub = info?.available && pushable() ? await thisSub() : null, on = !!sub && info.endpoints.includes(sub.endpoint);
+  const install = `<button class="btn" data-install${installer ? '' : ' hidden'}>Install the app</button>`;
+  if (!info?.available || (quiet && on)) { el.innerHTML = ''; el.hidden = !quiet; return; }
+  el.hidden = false;
+  const why = 'One notification at about 6pm your time, only on days you haven\'t played yet. It stops by itself if you\'re away for a week.';
+  el.innerHTML = (quiet ? '<h2>Never miss a day</h2>' : '<h2 style="margin:0 0 6px">Daily reminder</h2>') + (pushable()
+    ? `<p class="muted" style="margin:0 0 10px">${on ? 'On for this device. ' : ''}${why}</p><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn" data-remind>${on ? 'Turn off reminders' : 'Remind me'}</button>${install}</div>`
+    : isApple && !installed() ? `<p class="muted" style="margin:0">To get a daily reminder on this device, add the quiz to your Home Screen: tap <b>Share</b>, then <b>Add to Home Screen</b>, and open it from there.</p>`
+    : `<p class="muted" style="margin:0">This browser can't show notifications.</p>`) + '<p class="ucheck no" role="status"></p>';
+  const b = el.querySelector('[data-remind]');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { if (on) await pushOff(); else await pushOn(info.key); await renderRemind(el, quiet); say(on ? 'Reminders are off.' : "Reminders are on. We'll only nudge you if you haven't played.", 5000); }
+    catch (e) { b.disabled = false; el.querySelector('.ucheck').textContent = e.message; }
+  };
+}
+document.addEventListener('click', async e => { if (!e.target.closest('[data-install]') || !installer) return; const i = installer; installer = null; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = true; }); await i.prompt(); });
 async function renderDaily() {
   await loadMe().catch(() => {});
   const d = DAILY;
@@ -572,8 +751,9 @@ async function renderDaily() {
   else if (blocked) html = `<p class="notice warn">${esc(blocked)}</p>`;
   else html = `${d.active ? "<p>You've got today's daily in progress, and the clock is still running.</p>" : ''}${d.streak ? `<p>🔥 ${d.streak}-day streak. Play today to keep it going.</p>` : ''}
     <div class="startrow" style="margin-top:6px"><a class="btn pri big" href="#play/daily">${d.active ? 'Carry on' : "Play today's daily"}</a></div>
-    ${!ME ? `<p class="muted">Playing as a guest: you can share your result, but only signed-in players go on the board. <a href="#" data-signin>Sign in</a></p>` : ''}`;
+    ${!ME ? `<p class="muted">Playing as a guest? <a href="#" data-signin>Sign in</a> today and your result goes on the board too.</p>` : ''}`;
   $('dStatus').innerHTML = html;
+  renderStreak(d); renderRemind($('dRemind'), true);
   tickCountdown();
   if (!FLAGS.leaderboards) { $('dBoard').innerHTML = '<div class="empty">Leaderboards are switched off right now.</div>'; return; }
   $('dBoard').innerHTML = '<p class="muted">Loading…</p>';
@@ -618,78 +798,121 @@ async function loadTop(id, diff) {
 $('qStart').onclick = () => { if (detailQuiz) location.hash = `#play/${detailQuiz.id}/${DIFF}`; };
 
 // ---------- PLAY ----------
-let R = null, tick = null, quitArmed = false;
-function stopRun() { clearInterval(tick); R = null; $('ov').classList.remove('on'); }
+let R = null, tick = null, quitArmed = false, startN = 0;
+const STOPPED = {};   // thrown to drop whatever was still happening in a run the player has left
+function stopRun() { startN++; clearInterval(tick); R = null; closeOv('ov'); if (!netKeep) say(''); }
+// Goes to a page, even if the address already says so (see settle).
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+const homeOf = id => id === 'daily' ? '#daily' : id === 'tricky' ? '#home' : id ? '#quiz/' + id : '#home';
+// Once a run is over, its #play address becomes the quiz's own page, so Back never starts another run.
+const settle = id => history.replaceState(null, '', homeOf(id));
+function leaveLinks() {
+  $('sheet').querySelectorAll('a[href]:not([data-signin])').forEach(a => a.addEventListener('click', e => {
+    closeOv('ov'); if (a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
+  }));
+}
+// Back to an address that's already showing isn't a change of hash, so close the results here.
+addEventListener('popstate', () => setTimeout(() => { if (R?.finished && !$('v-play').hidden) route(); }, 50));
 function quit() {
   const id = R?.quiz.id || detailQuiz?.id;
   if (R && !R.finished && !quitArmed) { quitArmed = true; $('quit').textContent = 'Click again to quit'; setTimeout(() => { quitArmed = false; $('quit').textContent = 'Quit'; }, 3000); return; }
-  stopRun(); location.hash = id === 'daily' ? '#daily' : id ? '#quiz/' + id : '#home';
+  stopRun(); settle(id); route();
 }
 $('quit').onclick = quit;
 
 async function startRun(quizId, diff) {
   stopRun(); quitArmed = false; $('quit').textContent = 'Quit';
-  const isDaily = quizId === 'daily';
-  const quiz = isDaily ? { id: 'daily', title: `Daily challenge${DAILY ? ' #' + DAILY.number : ''}`, mode: 'name' } : QUIZZES.find(q => q.id === quizId);
+  const mine = startN;   // leaving, or pressing start twice, makes this start stale
+  const isDaily = quizId === 'daily', isTricky = quizId === 'tricky';
+  const quiz = isDaily ? { id: 'daily', title: `Daily challenge${DAILY ? ' #' + DAILY.number : ''}`, mode: 'name' } : isTricky ? { id: 'tricky', title: 'Your tricky flags', mode: 'name' } : QUIZZES.find(q => q.id === quizId);
   if (!quiz) { location.hash = '#home'; return; }
-  if (isDaily) detailQuiz = null; else { detailQuiz = quiz; setDiff(diff || DIFF); }
-  $('pTitle').textContent = quiz.title; $('pDiff').innerHTML = isDaily ? '' : diffPill(DIFF);
+  if (isDaily || isTricky) detailQuiz = null; else { detailQuiz = quiz; setDiff(diff || DIFF); }
+  $('pTitle').textContent = quiz.title; $('pDiff').innerHTML = isDaily || isTricky ? '' : diffPill(DIFF);
   $('askName').textContent = '…'; $('askLbl').textContent = '';
   $('sProg').textContent = '0/0'; $('sScore').textContent = '0'; $('sTime').textContent = '0:00';
   $('stage').innerHTML = '<p class="muted">Shuffling flags…</p>';
   let j;
   try { j = isDaily ? await api('/api/daily', {}) : await api('/api/runs', { quizId, difficulty: DIFF }); }
   catch (e) {
+    if (mine !== startN) return;
     if (e.body?.needsUsername) { location.hash = '#welcome'; return; }
-    if (e.body?.played) { location.hash = '#daily'; return; }
+    if (e.body?.played) { settle('daily'); route(); return; }
     $('askName').textContent = "Can't start";
-    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><a class="btn" href="${isDaily ? '#daily' : '#quiz/' + esc(quizId)}">Back to the ${isDaily ? 'daily' : 'quiz'}</a>`; return;
+    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><div class="startrow"><button class="btn pri" id="retry">Try again</button><a class="btn" href="${isDaily ? '#daily' : isTricky ? '#home' : '#quiz/' + esc(quizId)}">${isDaily ? 'Back to the daily' : isTricky ? 'All quizzes' : 'Back to the quiz'}</a></div>`;
+    $('retry').onclick = () => startRun(quizId, diff); return;
   }
+  if (mine !== startN) return;
   if (isDaily) { quiz.title = `Daily challenge #${j.daily.number}`; $('pTitle').textContent = quiz.title; }
   // A resumed daily carries on from where it was, clock included.
   R = { ...j, quiz, busy: false, t0: Date.now() - (j.elapsedMs || 0), first: j.firstTry || 0, done: j.index || 0 };
   $('askLbl').textContent = { find: '· Click on', name: '· Which flag is this?', type: '· Type the name', colour: '· Build this flag' }[R.mode];
   tick = setInterval(() => { if (R && !R.finished) $('sTime').textContent = fmt(Date.now() - R.t0).replace(/\.\d$/, ''); }, 250);
-  if (R.mode === 'find') $('stage').innerHTML = `<div class="board" id="board">${R.board.map(c => `<button class="card" data-t="${esc(c.t)}" aria-label="Flag">${c.svg}<span class="lbl"></span></button>`).join('')}</div>`;
+  if (R.mode === 'find') $('stage').innerHTML = `<div class="board" id="board">${R.board.map(c => `<button class="card" data-t="${esc(c.t)}" aria-label="${esc(c.alt)}">${c.svg}<span class="lbl"></span></button>`).join('')}</div>`;
   showQ(R.question); stats();
 }
 function stats() { $('sProg').textContent = `${R.done}/${R.total}`; $('sScore').textContent = R.first; }
 
 function showQ(q) {
+  const keyed = $('stage').contains(document.activeElement);   // keep a keyboard player's place when the buttons are replaced
+  drawQ(q);
+  if (keyed && R.mode === 'name') $('opts').firstElementChild.focus({ preventScroll: true });
+}
+function drawQ(q) {
   R.q = q; R.sel = 0;
   if (R.mode === 'find') { $('askName').textContent = q.prompt; return; }
   $('askName').textContent = R.mode === 'colour' ? q.prompt : `Flag ${R.done + 1} of ${R.total}`;
-  if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><div class="opts${q.options.length % 3 === 0 ? ' three' : ''}" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
-  if (R.mode === 'type') {
-    $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
+  if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><div class="opts${q.options.length % 3 === 0 ? ' three' : ''}" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
+  if (R.mode === 'type' && $('typer')) {   // the same box all the way through: iPhones put the keyboard away when it's replaced
+    const pic = $('stage').querySelector('.big'); pic.innerHTML = q.svg; pic.setAttribute('aria-label', q.alt);
+    $('msg').textContent = q.hint ? 'Hint: ' + q.hint : ''; $('guess').value = ''; $('guess').focus();
+  } else if (R.mode === 'type') {
+    $('stage').innerHTML = `<div class="solo typing"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="60" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg" role="status">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
     $('guess').focus();
   }
   if (R.mode === 'colour') {
     R.pick = Array(q.stripes).fill(null);
-    $('stage').innerHTML = `<div class="solo"><div class="build" id="build"></div><div class="pal" id="pal">${q.palette.map(c => `<button data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>
-      <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg">Click colours to fill the stripes from top to bottom. Click a stripe to change it.</p></div>`;
+    $('stage').innerHTML = `<div class="solo"><div class="build" id="build"></div><div class="pal" id="pal">${q.palette.map((c, k) => `<button data-c="${c}" style="background:${c}" title="${esc(q.names[k])}" aria-label="${esc(q.names[k])}"></button>`).join('')}</div>
+      <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg" role="status">Click colours to fill the stripes from top to bottom. Click a stripe to change it.</p></div>`;
     drawBuild();
   }
 }
+const nameOfColour = c => R.q.names[R.q.palette.indexOf(c)] || c;
 function drawBuild(show) {
-  const cols = show || R.pick;
-  $('build').innerHTML = cols.map((c, k) => `<button data-k="${k}" class="${!show && k === R.sel ? 'sel' : ''}" style="${c ? 'background:' + c : ''}" aria-label="Stripe ${k + 1}">${c ? '' : k + 1}</button>`).join('');
+  const cols = show || R.pick, held = document.activeElement?.dataset?.k;
+  $('build').innerHTML = cols.map((c, k) => `<button data-k="${k}" class="${!show && k === R.sel ? 'sel' : ''}" style="${c ? 'background:' + c : ''}" aria-label="Stripe ${k + 1}: ${c ? esc(nameOfColour(c)) : 'empty'}">${c ? '' : k + 1}</button>`).join('');
+  if (held !== undefined) $('build').children[held]?.focus({ preventScroll: true });
 }
 
 async function send(payload, onResp) {
-  if (!R || R.busy || R.finished) return; R.busy = true;
+  const run = R;
+  if (!run || run.busy || run.finished) return; run.busy = true;
   try {
-    const r = await api(`/api/runs/${R.runId}/answer`, { key: R.key, ...payload });
-    R.first = r.firstTry ?? R.first; R.done = r.answered ?? R.done; stats();
+    let r;
+    // On a bad connection, send the same answer again. `n` tells the server which answer it is, so it's only ever marked once.
+    for (let go = 0; ; go++) {
+      try { r = await api(`/api/runs/${run.runId}/answer`, { key: run.key, n: run.n, ...payload }); break; }
+      catch (e) {
+        if (R !== run) throw STOPPED;
+        if (!e.offline || go >= 4) throw e;
+        say('Connection trouble. Trying again…'); await wait(700 * 2 ** go);
+      }
+    }
+    if (R !== run) throw STOPPED;
+    say('');
+    run.n = r.n ?? run.n; run.first = r.firstTry ?? run.first; run.done = r.answered ?? run.done; stats();
     await onResp(r);
     if (r.done) return finish(r.result);
-  } catch (e) { const m = $('msg'); if (m) m.textContent = e.message; else $('askLbl').textContent = e.message; }
-  finally { if (R) R.busy = false; }
+  } catch (e) { if (e !== STOPPED) say(e.message + (e.offline ? ' Your place is saved: answer again to carry on.' : ''), 8000); }
+  finally { run.busy = false; }
 }
-const wait = ms => new Promise(r => setTimeout(r, ms));
+// Waits, then stops there if the player has left the run in the meantime.
+const wait = async ms => { const run = R; await new Promise(r => setTimeout(r, ms)); if (R !== run) throw STOPPED; };
 const shake = el => { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); };
+const hear = t => { $('heard').textContent = t; };   // for screen readers, where the answer only shows as a colour
 const leftMsg = r => { const n = Math.max(0, (R.maxTries || 3) - r.tries); return `Not quite. ${n} ${n === 1 ? 'try' : 'tries'} left.`; };
 
+// Pressing Check or Skip leaves the typing box focused, so a phone's keyboard stays up.
+$('stage').addEventListener('mousedown', e => { if (e.target.closest('#typer button')) e.preventDefault(); });
 $('stage').addEventListener('click', e => {
   if (!R) return;
   if (R.mode === 'find') {
@@ -698,10 +921,10 @@ $('stage').addEventListener('click', e => {
     send({ answer: b.dataset.t }, async r => {
       if (r.correct) {
         b.classList.remove('hint'); b.classList.add('done', ['ok1', 'ok2', 'ok3'][r.tries] || 'bad');
-        b.querySelector('.lbl').textContent = name; b.setAttribute('aria-label', name);
+        b.querySelector('.lbl').textContent = name; b.setAttribute('aria-label', name); hear('Right.');
         if (r.question) showQ(r.question);
       } else {
-        shake(b);
+        shake(b); hear(r.reveal ? 'Not quite. The right flag is outlined.' : leftMsg(r));
         if (r.reveal?.hint) document.querySelector(`.card[data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint');
       }
     });
@@ -709,8 +932,8 @@ $('stage').addEventListener('click', e => {
   if (R.mode === 'name') {
     const b = e.target.closest('#opts button'); if (!b || b.disabled) return;
     send({ answer: b.dataset.t }, async r => {
-      if (r.correct) { b.classList.add('right'); await wait(r.tries ? 700 : 350); if (r.question) showQ(r.question); }
-      else { b.classList.add('wrong'); b.disabled = true; if (r.reveal?.hint) document.querySelector(`#opts [data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint'); }
+      if (r.correct) { b.classList.add('right'); hear('Right.'); await wait(r.tries ? 700 : 350); if (r.question) showQ(r.question); }
+      else { b.classList.add('wrong'); b.disabled = true; hear(r.reveal ? 'Not quite. The right name is outlined.' : leftMsg(r)); if (r.reveal?.hint) document.querySelector(`#opts [data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint'); }
     });
   }
   if (R.mode === 'colour') {
@@ -745,53 +968,94 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => {
   const tag = e.target.tagName;
+  if (e.key === 'Escape' && $('signOv').classList.contains('on')) { closeOv('signOv'); return; }
   if (e.key === 'Escape' && !$('v-play').hidden) { quit(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || $('signOv').classList.contains('on')) return;   // Ctrl+1 switches tabs, it isn't an answer
   if (R?.mode === 'name' && /^[1-6]$/.test(e.key) && !$('ov').classList.contains('on')) $('opts')?.children[e.key - 1]?.click();
   if (e.key === 'Enter' && !$('v-quiz').hidden && !['INPUT', 'BUTTON', 'A', 'SELECT'].includes(tag) && !$('qStart').disabled) $('qStart').click();
 });
 
+// The flags that weren't right first time, each linking to its page in the guide.
+const missedHtml = res => !res.missed?.length ? '' : `<h3 style="margin:18px 0 0;font-size:16px">${res.missed.length === 1 ? 'One to learn' : 'Ones to learn'}</h3><div class="missed">${res.missed.slice(0, 9).map(f => FLAGS.flag_guide ? `<a href="#flags/${esc(f.slug)}">${f.svg}<span>${esc(f.name)}</span></a>` : `<div>${f.svg}<span>${esc(f.name)}</span></div>`).join('')}</div>${res.missed.length > 9 ? `<p>And ${res.missed.length - 9} more.</p>` : ''}`;
 function finish(res) {
   clearInterval(tick); R.finished = true;
+  settle(R.quiz.id);
+  if (res.guest) store.set('pfq-guest', JSON.stringify([...guestRuns(), { id: R.runId, key: R.key, at: Date.now() }].slice(-30)));
   $('sTime').textContent = fmt(res.durationMs);
   $('askName').textContent = 'All done!';
   if (res.daily) return finishDaily(res);
   const pb = res.previousBest, q = R.quiz;
   const better = pb && (res.score > pb.score || (res.score === pb.score && res.durationMs < pb.durationMs));
   let extra;
-  if (res.guest) extra = `<p>Guest run, so it wasn't saved. <a href="#" data-signin>Sign in</a> to keep your scores.</p>`;
+  if (!res.scored && !res.guest) extra = '<p>Just for learning, so no points. Flags you got right first time are closer to known.</p>';
+  else if (res.guest) extra = `<p>You're playing as a guest. <a href="#" data-signin>Sign in</a> today and this run goes on your account and the leaderboards.</p>`;
   else if (res.flagged) extra = `<p>This run was unusually fast, so it's waiting for a quick check before it shows on the leaderboard.</p>`;
   else extra = (res.breakdown ? `<div class="brk"><span>Accuracy</span><b>${res.breakdown.accuracy}</b><span>Speed bonus${res.breakdown.speed ? '' : ' (needs 90%+)'}</span><b>${res.breakdown.speed}</b><span>Out of a possible</span><b>${res.breakdown.max}</b></div>` : '')
     + (res.referral ? `<p class="notice" style="margin:8px 0">${res.referral.status === 'ok' ? `Referral unlocked! You got ${res.referral.points} bonus points, and so did the friend who invited you.` : `Referral unlocked! Your ${res.referral.points} bonus points are waiting for a quick check.`}</p>` : '')
     + (res.practice ? `<p>+${res.practice} practice points (${Math.max(0, res.practiceLeft)} left today)</p>` : res.score >= (PRACTICE?.minScore || 80) && res.practiceLeft === 0 ? `<p>You've hit today's practice cap. Your best runs still count.</p>` : '')
     + `<p><b style="color:var(--ink)">${res.points} points</b>${res.rank ? ` · #${res.rank} on ${esc(diffLabel(res.difficulty).toLowerCase())}` : ''}</p>` + (pb ? `<p>${better ? 'New personal best!' : `Your best is ${pb.score}% in ${fmt(pb.durationMs)}.`}</p>` : '<p>First run on this quiz and difficulty. Nice.</p>');
   const up = res.difficulty === 'easy' ? 'medium' : res.difficulty === 'medium' ? 'hard' : null;
-  const harder = res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
-  $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2><div style="margin-top:6px">${diffPill(res.difficulty)}</div><div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}
-    <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
-  $('ov').classList.add('on'); $('again').focus();
-  $('again').onclick = () => startRun(q.id, res.difficulty);
-  $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
-  loadMe().catch(() => {});
+  const harder = res.scored && res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
+  $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2>${res.scored ? `<div style="margin-top:6px">${diffPill(res.difficulty)}</div>` : ''}<div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}${missedHtml(res)}
+    <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards && res.scored ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
+  openOv('ov'); $('again').focus();
+  $('again').onclick = () => { history.replaceState(null, '', `#play/${q.id}/${res.difficulty}`); startRun(q.id, res.difficulty); };
+  leaveLinks();
+  loadMe().then(() => { if (!$('v-home').hidden) renderHome(); }).catch(() => {}); newBadges();
 }
 
 function finishDaily(res) {
   const d = res.daily, r = { ...res, grid: d.grid, maxTries: d.maxTries, rank: d.rank };
   if (res.guest) store.set('pfq-daily-' + d.day, JSON.stringify({ firstTry: r.firstTry, total: r.total, durationMs: r.durationMs, grid: d.grid, maxTries: d.maxTries }));
-  $('sheet').innerHTML = `<h2 id="rTitle">Daily challenge #${d.number}</h2>${dailyResultHtml(r, d.number, d.streak || 0, res.guest)}
+  $('sheet').innerHTML = `<h2 id="rTitle">Daily challenge #${d.number}</h2>${dailyResultHtml(r, d.number, d.streak || 0, res.guest)}${missedHtml(res)}
     <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>`;
-  $('ov').classList.add('on'); $('sheet').querySelector('[data-copy]').focus();
-  $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
-  loadMe().catch(() => {});
+  openOv('ov'); $('sheet').querySelector('[data-copy]').focus();
+  leaveLinks();
+  loadMe().then(() => { if (!$('v-home').hidden) renderHome(); }).catch(() => {}); newBadges();
 }
 
 // ---------- BOARDS ----------
-let bTab = 'points', bKind = 'best', bDiff = null;
+let bTab = 'week', bKind = 'best', bDiff = null, bAsk = 0;
 // A player's name on a leaderboard, with a small tag for quiz admins.
 const playerName = r => esc(r.name) + (r.admin ? ' <span class="atag" title="Quiz admin">admin</span>' : '');
 const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
+const leftOf = iso => { const h = Math.max(0, (Date.parse(iso) - Date.now()) / 36e5); return h >= 48 ? `${Math.floor(h / 24)} days` : h >= 1 ? `${Math.floor(h)} hour${h >= 2 ? 's' : ''}` : 'under an hour'; };
+const pts = n => `${n.toLocaleString()} point${n === 1 ? '' : 's'}`;
+// Holds a card's space until its numbers arrive, so nothing moves under a thumb.
+const holdCard = el => { if (!el.innerHTML) el.innerHTML = '<div class="dcard" aria-hidden="true"><span class="t" style="visibility:hidden"><b>This week’s race: you’re here</b><span>Somebody is leading with a number of points. Finish any quiz to join in. Starts fresh soon.</span></span><span class="btn" style="visibility:hidden">See the board →</span></div>'; };
+async function renderWeekCard() {
+  const el = $('weekCard');
+  if (!FLAGS.weekly_board) { el.innerHTML = ''; return; }
+  holdCard(el);
+  let w; try { w = await api('/api/leaderboard/week'); } catch { el.innerHTML = ''; return; }
+  const y = w.you, top = w.rows[0];
+  const line = y ? (y.ahead ? `${pts(y.points)}. ${y.ahead.gap ? `${pts(y.ahead.gap)} behind` : 'Level with'} ${y.ahead.name}.` : `You're in the lead with ${pts(y.points)}!`)
+    : top ? `${top.name} leads with ${pts(top.points)}. ${ME ? 'Finish any quiz to join in.' : 'Sign in and finish a quiz to join in.'}` : 'Nobody has scored yet this week. The top spot is yours to take.';
+  el.innerHTML = `<a class="dcard wcard" href="#boards/week"><span class="t"><b>This week's race${y ? `: you're #${y.rank}` : ''}</b><span>${esc(line)} Starts fresh in ${leftOf(w.endsAt)}.</span></span><span class="btn">See the board →</span></a>`;
+}
+// ---------- MASTERY ----------
+let KNOW = null;
+async function loadKnow() { KNOW = ME?.username && FLAGS.quiz_tricky ? await api('/api/me/flags').catch(() => null) : null; return KNOW; }
+const meterHtml = k => `<div class="meter" role="img" aria-label="${k.known} of ${k.total} flags known"><i style="width:${Math.round(k.known / k.total * 100)}%"></i></div>`;
+async function renderTrickyCard() {
+  const el = $('trickyCard');
+  if (!FLAGS.quiz_tricky || (!ME && !FLAGS.guest_play)) { el.innerHTML = ''; return; }
+  if (!ME) { el.innerHTML = `<a class="dcard" href="#" data-signin><span class="t"><b>Learn every flag</b><span>Sign in and the quiz remembers which flags you know, then makes you a quiz of the tricky ones.</span></span><span class="btn">Sign in →</span></a>`; return; }
+  holdCard(el);
+  const k = await loadKnow(); if (!k) { el.innerHTML = ''; return; }
+  const line = k.known === k.total ? 'You know every flag. Amazing!' : k.missed ? `${k.missed} tricky flag${k.missed === 1 ? '' : 's'} to work on. Get one right first time, three times running, to know it.` : `Get a flag right first time, ${k.needed} times running, to know it.`;
+  el.innerHTML = `<a class="dcard" href="#play/tricky"><span class="t"><b>You know ${k.known} of ${k.total} flags</b><span>${line}</span>${meterHtml(k)}</span><span class="btn">${k.missed ? 'Practise' : 'Keep learning'} →</span></a>`;
+}
+// Where the player stands when they're too far down to be in the table.
+const youRow = (rows, y) => ME && y?.rank && !rows.some(r => r.name === ME.username) ? `<p class="notice" style="margin-top:12px">You're <b>#${y.rank}</b> with <b>${pts(y.points)}</b>.</p>` : '';
 async function renderBoards(quizId, diff) {
+  if (quizId === 'week' || quizId === 'points') { bTab = quizId; quizId = null; }
+  if (bTab === 'week' && !FLAGS.weekly_board) bTab = 'points';
+  $('bTabWeek').hidden = !FLAGS.weekly_board;
+  if (quizId && !QUIZZES.some(q => q.id === quizId)) quizId = QUIZZES[0].id;
+  if (diff && !DIFFS.some(d => d.id === diff)) diff = null;
   if (quizId) bTab = 'quiz';
-  if (!FLAGS.points) bTab = 'quiz';
+  if (!FLAGS.points && bTab === 'points') bTab = 'quiz';
   $('bTabPoints').disabled = !FLAGS.points;
   [...$('bTab').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.t === bTab));
   $('bTools').hidden = bTab !== 'quiz';
@@ -803,10 +1067,18 @@ async function renderBoards(quizId, diff) {
   $('bKindSpeed').disabled = !FLAGS.speedruns; if (!FLAGS.speedruns) bKind = 'best';
   [...$('bKind').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === bKind));
   $('bOut').innerHTML = '<p class="muted">Loading…</p>';
+  const ask = ++bAsk;
   try {
-    if (bTab === 'points') {
-      const rows = await api('/api/leaderboard/points');
-      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Best runs</th><th class="n">Practice</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
+    if (bTab === 'week') {
+      const w = await api('/api/leaderboard/week'); if (ask !== bAsk) return;
+      $('bOut').innerHTML = `<p class="muted" style="margin-top:0">Points earned since Monday. Everyone starts from zero again in ${leftOf(w.endsAt)}.</p>`
+        + (w.rows.length ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Points</th></tr></thead><tbody>${w.rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${['🥇', '🥈', '🥉'][k] || k + 1}</td><td>${playerName(r)}</td><td class="n">${r.quizzes}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nobody has scored yet this week. Be the first!</div>')
+        + youRow(w.rows, w.you)
+        + (w.last.length ? `<h2>Last week's top three</h2><p style="margin:0">${w.last.map((r, k) => `${['🥇', '🥈', '🥉'][k]} <b>${esc(r.name)}</b> <span class="muted">${pts(r.points)}</span>`).join(' &nbsp; ')}</p>` : '');
+    } else if (bTab === 'points') {
+      const st = ME?.username ? await api('/api/me/standing').catch(() => null) : null;
+      const rows = await api('/api/leaderboard/points'); if (ask !== bAsk) return;
+      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n wideonly">Quizzes</th><th class="n wideonly">Best runs</th><th class="n wideonly">Practice</th><th class="n wideonly">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n wideonly">${r.quizzes}</td><td class="n wideonly">${r.quiz_points.toLocaleString()}</td><td class="n wideonly">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n wideonly">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>${youRow(rows, st)}
         <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">How points work</summary><ul class="muted">
           <li>Your best run on each quiz counts in full. Replaying can't raise it beyond that quiz's maximum, which is shown on every quiz.</li>
           <li>Practice bonus: every run at 80%+ adds 15% of its points, a bit less each time you repeat the same quiz that day, up to 25 a day.</li>
@@ -816,12 +1088,12 @@ async function renderBoards(quizId, diff) {
           <li>Easy ×0.5, medium ×1, hard ×2.</li>
           <li>Bonus points come from inviting friends and connecting both sign-in methods.</li></ul></details>` : '<div class="empty">No scores yet. Be the first!</div>';
     } else {
-      const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}?difficulty=${bDiff}${bKind === 'speed' ? '&speedrun=1' : ''}`);
+      const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}?difficulty=${bDiff}${bKind === 'speed' ? '&speedrun=1' : ''}`); if (ask !== bAsk) return;
       $('bOut').innerHTML = rows.length ? boardTable(rows) : `<div class="empty">${bKind === 'speed' ? 'No perfect runs yet. Get every flag first time to set a speedrun.' : 'No scores yet. Be the first!'}</div>`;
     }
-  } catch (e) { $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (e) { if (ask === bAsk) $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
-$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { location.hash = '#boards'; renderBoards(); } };
+$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { go('#boards/' + bTab); } };
 $('bQuiz').onchange = () => { location.hash = `#boards/${$('bQuiz').value}/${bDiff || DIFF}`; };
 $('bKind').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bKind = b.dataset.k; renderBoards($('bQuiz').value, bDiff); };
 
@@ -843,11 +1115,28 @@ async function saveName(input, out) {
   catch (e) { out.textContent = e.message; out.className = 'ucheck no'; return false; }
 }
 liveCheck($('wInput'), $('wCheck')); liveCheck($('mInput'), $('mCheck'));
-$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) location.hash = '#home'; };
+$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) { const kept = await claimGuestRuns(); if (kept) say(kept, 6000, true); location.hash = '#home'; } };
 $('mEdit').onclick = () => { $('mForm').hidden = false; $('mInput').value = ME.username; $('mCheck').textContent = ''; $('mInput').select(); };
 $('mCancel').onclick = () => { $('mForm').hidden = true; };
 $('mForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('mInput'), $('mCheck'))) renderMe(); };
 
+// ---------- BADGES ----------
+async function renderBadges() {
+  const el = $('mBadges');
+  const bs = FLAGS.badges ? await api('/api/me/badges').catch(() => null) : null;
+  if (!bs) { el.innerHTML = ''; return; }
+  el.innerHTML = `<h2>Badges <span class="muted" style="font-weight:400;font-size:16px">${bs.filter(b => b.got).length} of ${bs.length}</span></h2><div class="badges">${bs.map(b => `<div class="badge ${b.got ? '' : 'no'}"><span aria-hidden="true">${b.icon}</span><b>${esc(b.name)}</b>${esc(b.how)}${b.got ? '' : b.need > 1 ? `<div class="meter" role="img" aria-label="${b.have} of ${b.need}"><i style="width:${b.have / b.need * 100}%"></i></div>` : ''}</div>`).join('')}</div>`;
+}
+// After a run, adds any badge it earned to the results. The ones already seen are remembered on this device.
+async function newBadges() {
+  if (!ME?.username || !FLAGS.badges) return;
+  const mine = R, bs = await api('/api/me/badges').catch(() => null); if (!bs) return;
+  const key = 'pfq-badges-' + ME.username, seen = store.get(key), got = bs.filter(b => b.got);
+  store.set(key, got.map(b => b.key).join()); if (store.get(key) === null) return;   // storage is blocked, so there's no telling which are new
+  const fresh = seen === null ? (got.length > 3 ? [] : got) : got.filter(b => !seen.split(',').includes(b.key));   // on a new device, don't announce old ones
+  if (R !== mine || !$('ov').classList.contains('on')) return;
+  $('sheet').querySelector('.row')?.insertAdjacentHTML('beforebegin', fresh.map(b => `<div class="newbadge" role="status"><span aria-hidden="true">${b.icon}</span><div><b>New badge: ${esc(b.name)}</b><br><span class="muted">${esc(b.how)}</span></div></div>`).join(''));
+}
 async function renderMe() {
   if (!ME) { location.hash = '#home'; return; }
   $('mName').textContent = ME.username;
@@ -855,8 +1144,10 @@ async function renderMe() {
   $('mEdit').disabled = !ME.canChangeUsername;
   $('mEdit').textContent = ME.canChangeUsername ? 'Change username' : FLAGS.username_changes ? `You can change it again on ${new Date(ME.nextUsernameChange).toLocaleDateString()}` : 'Username changes are off';
   renderInvite();
+  renderNotify(); renderRemind($('mRemind'), false);
+  renderBadges();
   const linkedN = IDS.filter(i => i.linked).length;
-  $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.${LINKB?.on && !LINKB.earned && IDS.filter(i => i.available).length > 1 ? ` <b style="color:var(--acc)">Connect both for +${LINKB.amount} bonus points.</b>` : LINKB?.earned ? ` <span style="color:var(--ok1)">+${LINKB.amount} bonus earned for connecting both.</span>` : ''}</p>` +
+  $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.${LINKB?.on && !LINKB.earned && IDS.filter(i => i.available).length > 1 ? ` <b style="color:var(--acc)">Connect both for +${LINKB.amount} bonus points.</b>` : LINKB?.earned ? ` <span style="color:var(--okt)">+${LINKB.amount} bonus earned for connecting both.</span>` : ''}</p>` +
     IDS.filter(i => i.linked || i.available).map(i => `<div class="idrow"><div><b>${esc(i.label)}</b> ${i.linked ? '<span class="ok">· connected</span>' : ''}</div>
       ${i.linked ? (linkedN > 1 ? `<button class="btn" data-disc="${esc(i.key)}">Disconnect</button>` : '<span class="muted">Your only sign-in</span>') : `<a class="btn pri" href="${i.key === 'hca' ? '/auth/login' : `/auth/${esc(i.key)}/login`}?link=1">Connect</a>`}</div>`).join('');
   $('mIds').querySelectorAll('[data-disc]').forEach(b => b.onclick = async () => {
@@ -864,11 +1155,11 @@ async function renderMe() {
     try { await api(`/api/me/identities/${b.dataset.disc}/disconnect`, {}); await loadMe(); renderMe(); } catch (e) { b.textContent = e.message; }
   });
   const played = QUIZZES.filter(q => DIFFS.some(d => BESTS[q.id + ':' + d.id]));
-  $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
+  $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
   try {
     const runs = await api('/api/me/runs');
-    const title = id => id === 'daily' ? 'Daily challenge' : QUIZZES.find(q => q.id === id)?.title || id;
-    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th class="n">Practice</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td class="n">${r.practice ? '+' + r.practice : '—'}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
+    const title = id => id === 'daily' ? 'Daily challenge' : id === 'tricky' ? 'Your tricky flags' : QUIZZES.find(q => q.id === id)?.title || id;
+    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th class="n">Practice</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td class="n">${r.practice ? '+' + r.practice : '—'}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
   } catch (e) { $('mRuns').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -877,6 +1168,26 @@ $('delForm').onsubmit = async e => {
   try { await api('/api/me/delete', { confirm: $('delInput').value.trim() }); location.href = '/'; }
   catch (err) { $('delMsg').textContent = err.message; }
 };
+// Slack messages: shown when the bot is running, and only switchable once the quiz knows the player's Slack ID.
+async function renderNotify() {
+  const box = $('mNotify');
+  let n; try { n = await api('/api/me/notifications'); } catch { box.hidden = true; return; }
+  box.hidden = !n.available;
+  if (box.hidden) return;
+  const head = '<h2 style="margin:0 0 6px">Slack messages</h2>';
+  if (!n.linked) {
+    box.innerHTML = head + `<p class="muted" style="margin:0 0 10px">The quiz has a bot in the Hack Club Slack. It can remind you about the daily challenge and send your stats each week. ${n.hackClub ? 'Sign in with Hack Club once more so it knows which Slack account is yours.' : 'Connect Hack Club above to switch it on.'}</p>${n.hackClub ? '<a class="btn pri" href="/auth/login">Sign in with Hack Club again</a>' : ''}`;
+    return;
+  }
+  box.innerHTML = head + `<p class="muted" style="margin:0 0 6px">The quiz's bot messages you in the Hack Club Slack, at most once a day. Switch off anything you don't want.</p>`
+    + (n.stopped ? '<p class="notice warn" style="margin:8px 0">Slack said it couldn\'t reach you, so messages have stopped. <a href="/auth/login">Sign in with Hack Club again</a> to restart them.</p>' : '')
+    + n.kinds.map(k => `<label class="nrow"><span><b>${esc(k.label)}</b><br><span class="muted">${esc(k.about)}</span></span><input type="checkbox" data-notify="${esc(k.key)}"${k.on ? ' checked' : ''}></label>`).join('')
+    + '<p class="ucheck" id="nMsg" role="status"></p>';
+  box.querySelectorAll('[data-notify]').forEach(i => i.onchange = async () => {
+    try { await api('/api/me/notifications', { [i.dataset.notify]: i.checked }); $('nMsg').className = 'ucheck ok'; $('nMsg').textContent = 'Saved.'; }
+    catch (e) { i.checked = !i.checked; $('nMsg').className = 'ucheck no'; $('nMsg').textContent = e.message; }
+  });
+}
 function renderInvite() {
   const box = $('mInvite');
   box.hidden = !(FLAGS.referrals && REF?.link);
@@ -906,7 +1217,7 @@ function renderGuideList() {
   const list = GUIDE.filter(f => (gSet === 'all' || f.set === gSet) && (!qy || qy.split(' ').every(w => gText(f).includes(w))));
   $('gSet').innerHTML = G_SETS.map(([k, t]) => `<button data-s="${k}" aria-pressed="${k === gSet}">${esc(t)}</button>`).join('');
   $('gList').innerHTML = list.length
-    ? `<div class="ggrid">${list.map(f => `<a class="gcard" href="#flags/${esc(f.slug)}">${f.svg}<span>${esc(f.name)}<small>${f.year ? esc(f.year) + ' · ' : ''}${esc(f.setName)}</small></span></a>`).join('')}</div>`
+    ? `<div class="ggrid">${list.map(f => `<a class="gcard" href="#flags/${esc(f.slug)}">${f.svg}${KNOW?.flags[f.slug]?.known ? '<i class="gknown">✓ Known</i>' : ''}<span>${esc(f.name)}<small>${f.year ? esc(f.year) + ' · ' : ''}${esc(f.setName)}</small></span></a>`).join('')}</div>`
     : `<div class="empty">No flags match "${esc($('gSearch').value)}". Try a nickname like "enby" or "ace", or a year.</div>`;
 }
 $('gSearch').oninput = () => renderGuideList();
@@ -924,6 +1235,7 @@ function renderGuideOne(f) {
         <div class="gmeta"><span class="pill">${esc(f.setName)}</span>${f.year ? `<span class="pill">${esc(f.year)}</span>` : ''}${f.by ? `<span class="pill">By ${esc(f.by)}</span>` : ''}</div>
         <p class="gmeans"><b>What it means</b>${esc(f.means)}</p>
         ${f.about ? `<p>${esc(f.about)}</p>` : ''}
+        ${KNOW?.flags[f.slug]?.seen ? `<p class="muted" style="font-size:14px">${KNOW.flags[f.slug].known ? '✓ You know this one.' : `You've got it right first time ${KNOW.flags[f.slug].right} of ${KNOW.flags[f.slug].seen} times.`}</p>` : ''}
         ${nick.length ? `<p class="muted" style="font-size:14px">Also known as: ${nick.map(esc).join(', ')}</p>` : ''}
         <h2 style="margin-top:18px">What the colours mean</h2>
         <ul class="gcols">${(f.colours || []).map(([c, m]) => `<li><i style="--c:#${esc(c)}"></i><span>${esc(m)}</span></li>`).join('')}</ul>
@@ -934,9 +1246,16 @@ function renderGuideOne(f) {
     <div class="gnav"><a class="btn" href="#flags/${esc(prev.slug)}">← ${esc(prev.name)}</a><a class="btn" href="#flags/${esc(next.slug)}">${esc(next.name)} →</a></div>`;
 }
 async function renderGuide(slug) {
+  drawGuide(slug);
+  const was = JSON.stringify(KNOW), here = location.hash;
+  await loadKnow();
+  if (JSON.stringify(KNOW) !== was && location.hash === here) drawGuide(slug);
+}
+async function drawGuide(slug) {
   try { await loadGuide(); } catch (e) { $('gList').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; $('gListView').hidden = false; $('gOne').hidden = true; return; }
   const f = slug && GUIDE.find(x => x.slug === slug);
   $('gListView').hidden = !!f; $('gOne').hidden = !f;
+  $('gKnow').innerHTML = KNOW ? `<p style="margin:0 0 4px"><b>You know ${KNOW.known} of ${KNOW.total}.</b> <a href="#play/tricky">Practise the tricky ones →</a></p><div style="margin-bottom:16px">${meterHtml(KNOW)}</div>` : '';
   if (f) renderGuideOne(f); else renderGuideList();
 }
 
@@ -1012,14 +1331,20 @@ function route() {
   if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide) || (v === 'history' && !FLAGS.history)) v = 'home';
   if (ME && !ME.username && v !== 'boards') v = 'welcome';
   if (v === 'welcome' && (!ME || ME.username)) v = 'home';
+  closeOv('signOv');
   if (v !== 'play') stopRun();
   for (const s of VIEWS) $('v-' + s).hidden = s !== v;
   const navV = v === 'play' && a === 'daily' ? 'daily' : v === 'quiz' || v === 'play' ? 'home' : v;
-  document.querySelectorAll('nav.main a[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === navV));
+  document.querySelectorAll('nav.main a[data-v]').forEach(x => {
+    const on = x.dataset.v === navV;
+    x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+    if (on) { const n = x.parentElement; n.scrollLeft = x.offsetLeft - n.offsetLeft - (n.clientWidth - x.offsetWidth) / 2; }   // on a phone the menu scrolls, so bring this tab into view
+  });
+  document.body.classList.toggle('playing', v === 'play');
   if (v === 'home') renderHome();
   if (v === 'quiz') renderQuiz(a);
   if (v === 'play') startRun(a, b);
-  if (v === 'boards') renderBoards(a, b);
+  if (v === 'boards') renderBoards(a || (FLAGS.weekly_board ? 'week' : 'points'), b);
   if (v === 'me') renderMe();
   if (v === 'daily') renderDaily();
   if (v === 'flags') renderGuide(a);
@@ -1027,25 +1352,39 @@ function route() {
   if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }
-addEventListener('hashchange', route);
-(async () => {
+function showMeta(m) {
+  $('ver').innerHTML = `${m.env !== 'production' ? `<code>${esc(m.env)}</code> · ` : ''}Version <code>v${esc(m.version)}</code> · commit ${m.commit && m.repo ? `<a href="${esc(m.repo)}/commit/${esc(m.commit)}"><code title="${esc(m.commit)}">${esc(m.short)}</code></a>` : `<code>${esc(m.short)}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${esc(m.env.toUpperCase())}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
+}
+document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
+async function boot() {
   const refCode = new URLSearchParams(location.search).get('ref');
+  const invited = refCode ? api('/api/ref/' + encodeURIComponent(refCode)).catch(() => null) : null;
+  let b;
+  for (let go = 0; !b; go++) {
+    try { b = await api('/api/boot'); }
+    catch (e) {
+      if (go < 2) { await new Promise(r => setTimeout(r, 800 * 2 ** go)); continue; }
+      $('boot').innerHTML = `<p>${esc(e.message)}</p><button class="btn pri" id="bootRetry">Try again</button>`;
+      $('bootRetry').onclick = () => { $('boot').textContent = 'Loading the flags…'; boot(); };
+      return;
+    }
+  }
   if (refCode) {
-    INVITER = await api('/api/ref/' + encodeURIComponent(refCode)).catch(() => null);
+    INVITER = await invited;
     if (!INVITER?.inviter) INVITER = null;
     const u = new URL(location.href); u.searchParams.delete('ref'); history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
-fetch('/api/meta').then(r => r.json()).then(m => {
-  const v = document.getElementById('ver');
-  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
-  if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${m.env.toUpperCase()}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
-}).catch(() => {});
-document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
-  const [qz, pv] = await Promise.all([api('/api/quizzes'), api('/api/auth/providers').catch(() => []), loadMe().catch(() => {})]);
-  PROVIDERS = pv;
-  QUIZZES = qz.quizzes; DIFFS = qz.difficulties; PRACTICE = qz.practice;
+  showMeta(b.meta);
+  PROVIDERS = b.providers; QUIZZES = b.quizzes.quizzes; DIFFS = b.quizzes.difficulties; PRACTICE = b.quizzes.practice;
+  await loadMe([b.me, b.daily]);
+  const kept = await claimGuestRuns();
+  $('boot').remove();
+  addEventListener('hashchange', route);
   route();
-})();
+  if (kept) say(kept, 6000, true);
+}
+boot();
 }
 </script>
 </body>

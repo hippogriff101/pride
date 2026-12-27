@@ -1,4 +1,5 @@
 // Runs on every boot. Only ever add to this; never drop or rename.
+// It's run one statement at a time, split where a line ends in a semicolon, so don't end a comment line with one.
 export const SCHEMA = `
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -118,4 +119,76 @@ CREATE INDEX IF NOT EXISTS runs_daily_board ON runs (daily_day, status, flagged)
 -- remember which admin email it was, so the log still says who did what.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS admin_email text;
 ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS admin_email text;
+
+-- Daily active users: one row per signed-in player per UTC day they used the site.
+CREATE TABLE IF NOT EXISTS active_days (
+  day date NOT NULL,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (day, user_id)
+);
+-- The first time this runs, fill in earlier days from what was already recorded: finished runs and sign-ins.
+INSERT INTO active_days (day, user_id)
+  SELECT DISTINCT d, user_id FROM (
+    SELECT (finished_at AT TIME ZONE 'UTC')::date AS d, user_id FROM runs WHERE user_id IS NOT NULL AND finished_at IS NOT NULL
+    UNION ALL
+    SELECT (created_at AT TIME ZONE 'UTC')::date, user_id FROM events WHERE user_id IS NOT NULL AND kind LIKE 'login:%'
+  ) seen WHERE NOT EXISTS (SELECT 1 FROM active_days)
+  ON CONFLICT DO NOTHING;
+
+-- Slack bot. users.slack_id (from Hack Club Auth at sign-in) is who to DM. slack_sends is every
+-- message the bot has tried to send: target is the channel or member ID, and (target, kind, period)
+-- is unique so each deploy note, digest or reminder goes out once however often the server restarts.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS slack_id text;
+CREATE TABLE IF NOT EXISTS slack_sends (
+  id bigserial PRIMARY KEY,
+  target text NOT NULL,
+  user_id int REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  period text NOT NULL,
+  status text NOT NULL DEFAULT 'sending',
+  error text,
+  attempts int NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz,
+  UNIQUE (target, kind, period)
+);
+CREATE INDEX IF NOT EXISTS slack_sends_recent ON slack_sends (created_at);
+
+-- What each player wants from the Slack bot. All on to start with; players switch them off on the
+-- site or in the bot's Home tab. slack_dm_stopped holds Slack's error when a player can no longer
+-- be messaged (their Slack account is gone, say), and is cleared when they next sign in.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_daily boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_weekly boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_milestones boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS slack_dm_stopped text;
+CREATE INDEX IF NOT EXISTS users_slack_id ON users (slack_id) WHERE slack_id IS NOT NULL;
+
+-- The points board reads every counted run, and the clean-up looks for old active ones.
+CREATE INDEX IF NOT EXISTS runs_points ON runs (user_id, quiz_id, points DESC) INCLUDE (practice, daily_day) WHERE status = 'finished' AND NOT flagged;
+CREATE INDEX IF NOT EXISTS runs_active ON runs (started_at) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS runs_finished ON runs (finished_at) WHERE status = 'finished';
+
+-- Every page load counts the friends a player invited.
+CREATE INDEX IF NOT EXISTS users_referred_by ON users (referred_by) WHERE referred_by IS NOT NULL;
+
+-- Which guest browser a run came from (hashed), so only a guest's first daily can move to their account.
+-- This and the network hash are cleared from unclaimed guest runs after a day.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS guest_key text;
+CREATE INDEX IF NOT EXISTS runs_guest_daily ON runs (guest_key, daily_day) WHERE guest_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runs_guest_tidy ON runs (started_at) WHERE user_id IS NULL AND ip_hash IS NOT NULL;
+
+-- Things the server makes for itself, like the keys that sign browser notifications.
+CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL);
+-- Browsers that asked for the daily reminder. tz is the player's time zone, so it arrives in their evening.
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint text PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  tz text NOT NULL DEFAULT 'UTC',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_sent_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
 `;

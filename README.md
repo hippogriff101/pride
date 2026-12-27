@@ -19,7 +19,7 @@ A Seterra-style quiz for LGBTQ+ pride flags. Find them on a wall of flags, name 
 - **Five ways to play**: find the flag, name the flag, type the name, a quick 10-flag sprint, and a colour builder.
 - **Easy, medium and hard**: start with the best-known flags, or go for six choices, one try and near-identical decoy shades.
 - **Leaderboards and speedruns** for every quiz and difficulty, plus an overall points board.
-- **Play as a guest straight away**, or sign in with Hack Club or boykisser.gg to save your scores.
+- **Play as a guest straight away**, or sign in with Hack Club or boykisser.gg to save your scores. Runs finished as a guest in the last day move to your account when you sign in (`POST /api/me/claim`).
 - **Fair play**: the server holds the answers and the clock, so the boards can't be botted.
 - **Private by design**: no ads, no tracking, raw IP addresses are never stored, and you can delete your account any time. See the [privacy notice](https://pride.yershon.dev/privacy).
 - **Open source** under the [MIT license](LICENSE). Spot a missing flag? [Add it](#adding-flags). See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -35,6 +35,10 @@ The rest of this README covers how it works, for players who want the details an
 - **Type the name**: no choices, typo-tolerant, with common short names accepted (e.g. "enby", "ace", "mlm")
 - **Quick 10-flag sprint**: 10 random flags, built for speedruns
 - **Colour builder**: rebuild 10 flags stripe by stripe from a palette
+- **Daily reminders** (opt-in browser notifications, `src/push.js`): sent at about 6pm in the player's time zone, at most once a day, only if today's daily is unplayed, and never after a week away. Players with one don't also get the Slack reminder. The signing keys are made on first use and kept in the `settings` table, so there's nothing to configure. The `push` flag controls it.
+- **Installable**: `public/app.webmanifest`, `public/sw.js` (an offline page and notifications only, never a cached copy of the quiz).
+- **Badges** on My scores, worked out from finished runs (`src/badges.js`, `GET /api/me/badges`, the `badges` flag).
+- **Your tricky flags**: 10 flags picked for you, the ones you miss most first. It earns no points. A flag is *known* once you get it right first time, three times running (`src/mastery.js`). The `quiz_tricky` flag controls both.
 - **Daily challenge**: 10 name-the-flag questions, the same for everyone each day (see below)
 
 ## Flag guide
@@ -64,7 +68,7 @@ Every UTC day there's one shared set of 10 name-the-flag questions (medium rules
 
 - The day's flags come from an HMAC of the date (`DAILY_SECRET`), so they can't be worked out ahead from the public code. Answer tokens are still random for each run.
 - Signed-in players get **one go a day** (a unique index on `runs (user_id, daily_day)`). Opening it again while it's in progress resumes the same run with the clock still running, so leaving never buys a preview or time. Starting another quiz doesn't abandon it.
-- It has its own board for the day (first-try score, then time) and a streak of days in a row. It earns **no points** and is kept out of personal bests, the points leaderboard and re-scoring, so `src/points.js` is untouched.
+- It has its own board for the day (first-try score, then time) and a streak of days in a row, with a five-week calendar. Every 7 days of a streak earns a freeze (two at most), and a missed day uses one automatically (`src/streak.js`). It earns **no points** and is kept out of personal bests, the points leaderboard and re-scoring, so `src/points.js` is untouched.
 - The result can be copied or shared as text with an emoji grid (🟩 first try, 🟨 second, 🟧 third, 🟥 after the answer was shown) and a link back, which is the player's invite link when referrals are on.
 - Guests can play and share, but aren't on the board. Their result is kept in the browser only.
 - Anti-cheat applies as usual: flagged runs stay off the board until reviewed.
@@ -76,6 +80,7 @@ Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect,
 
 - Each sign-in method is stored in `identities` as provider plus the provider's stable ID (`sub`).
 - Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
+- From Hack Club Auth we also ask for the `slack_id` scope and keep the player's Slack member ID, which is who the [Slack bot](#slack-bot) messages. If the Hack Club Auth app isn't allowed that scope, sign-in carries on without it and the admin dashboard says so.
 - From boykisser.gg we keep only `sub`, never their username, avatar or badges, so the leaderboards only show usernames picked here (boykisser.gg's developer policy forbids leaderboards built from their member data).
 - Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list. A Hack Club sign-in with any other admin email that has no account of its own opens that one. It's an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
 - Admins get a small **admin** tag next to their name on every leaderboard.
@@ -96,7 +101,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Slack: messages to players. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
@@ -108,6 +113,7 @@ Site: maintenance mode, new sign-ups, guest play, referrals, username changes. L
   - Your best run on each quiz counts in full on the points leaderboard. Each quiz shows its maximum, so players can see when they've maxed one out.
   - **Practice bonus:** every counted run at 80%+ also earns 15% of its points, ×0.7 for each repeat of the same quiz that day, capped at 25 a day. Effort shows up, but grinding one quiz stays small.
   - If you change the formula, bump `POINTS_VERSION` and every finished run is re-scored on the next boot.
+- **This week**: points earned since Monday 00:00 UTC (best run on each quiz that week, plus practice), so everyone starts level each week. The `weekly_board` flag controls it. API: `GET /api/leaderboard/week`.
 - **Speedruns** rank only 100% runs, by time.
 
 ## Referrals
@@ -132,7 +138,36 @@ The server owns the questions, the answers and the clock:
 
 ## Admin dashboard (`/admin`)
 
-It shows players, active users, runs per day (signed-in and guest), visitors, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+It shows players, daily, weekly and monthly active players with a 30-day chart, runs per day (signed-in and guest), visitors, the Slack bot's status and send log, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+
+**Active players** are signed-in players who used the site on a given UTC day: any page or API request with a live session, which includes signing in. Each player is recorded once a day in `active_days`. Guests and banned players aren't counted. Days from before the table existed were filled in from finished runs and sign-ins, so they read a little low.
+
+## Slack bot
+
+A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). With no `SLACK_BOT_TOKEN` it is off and nothing calls Slack, so local runs, CI and forks don't need it.
+
+- **Admin channel** (`SLACK_ADMIN_CHANNEL`): a note when a new build goes live (once per commit) and a digest just after 00:00 UTC for the day that ended: active players, sign-ups, runs, dailies played, visitors, flagged runs waiting and Slack DMs sent.
+- **Players** are matched by the Slack member ID that Hack Club Auth gives at sign-in (`users.slack_id`). The bot never looks anyone up by email. Players can't message the bot: its Messages tab is read-only.
+- **Messages to players** go out at 18:00 UTC (`SLACK_REMINDER_HOUR_UTC`), at most one DM each a day, carrying whichever of these are due:
+  - a **daily reminder** if they haven't started today's daily, with their streak. It stops after 7 days without a visit.
+  - a **weekly recap** on Mondays (runs, dailies, streak, points and rank) if they played the week before.
+  - a **milestone** a week, a month and each year after they joined.
+- **Switching off**: all three are on by default. Players switch each one off under **My scores**, in the bot's **Home tab**, or with the button on any message. A player Slack says it can't reach is skipped until they sign in again.
+- **The `slack_dms` flag** (on / admins / off, default **off**) controls all messages to players. "Admins" sends them to admin accounts only, to try it first.
+- **Send log**: every message is first claimed in `slack_sends`, unique on target, kind and period, so restarts never send one twice. A failed send is tried up to three times.
+- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID and each message switched on, what was sent and what failed (with the reason), and how many daily reminders were followed by a play. It can send a test DM, a test to the admin channel, and a preview of each player message to you.
+- **Requests from Slack** (`POST /slack/events` for the Home tab, `POST /slack/interactivity` for buttons) are checked against `SLACK_SIGNING_SECRET` and refused if unsigned or more than five minutes old.
+
+### Setting it up
+
+There are two Slack apps, so staging never posts as the real bot: `slack/manifest.staging.yaml` and `slack/manifest.production.yaml`.
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From a manifest**, pick the Hack Club workspace and paste the manifest in. Then add the logo: a manifest can't carry one, so upload `public/icons/maskable-512.png` (the favicon) under **Basic Information** → **Display Information** → **App icon**.
+2. Copy the **Signing Secret** from **Basic Information** into `SLACK_SIGNING_SECRET` on that deployment and redeploy. Until then Slack shows the manifest's event URL as unverified, because the quiz can't answer Slack's check without the secret. Once it's deployed, open **Event Subscriptions** and press **Retry** next to the request URL (or save the manifest again).
+3. **Install to workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions** into `SLACK_BOT_TOKEN` on that deployment.
+4. Make a private channel for each environment, invite the bot (`/invite @Pride Quiz`), and put the channel's ID (`C…`, from the channel's details) in `SLACK_ADMIN_CHANNEL`.
+5. Redeploy. The channel gets a deploy note, and `/admin` shows the bot as connected. Use **Send test DM** with your own member ID to check DMs.
+6. Sign out and in again with Hack Club so the quiz has your Slack ID, then use the preview buttons on `/admin` to see each player message. Set the `slack_dms` flag to **Admins**, then **On**, when you're happy.
 
 ## Development workflow
 
@@ -174,11 +209,17 @@ The footer shows the version (`package.json`) and the git commit the running bui
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
 | `DB_WAIT_SECONDS` | Optional. How long the server keeps retrying an unreachable database at boot before it exits (default `120`) |
+| `DB_POOL` | Optional. Most database connections to open at once (default `15`) |
+| `BOARD_CACHE_MS` | Optional. How long a leaderboard's answer is shared between players, in ms (default `3000`) |
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
-| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email`. Redirect URI: `${BASE_URL}/auth/callback` |
+| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email slack_id`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
 | `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account here |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
+| `SLACK_BOT_TOKEN` | Optional. The Slack bot's token (`xoxb-…`). Without it the bot is off. See [Slack bot](#slack-bot) |
+| `SLACK_ADMIN_CHANNEL` | Optional. Channel ID (`C…`) for deploy notes and the daily digest. The bot must be in the channel |
+| `SLACK_SIGNING_SECRET` | Needed for the bot's Home tab and message buttons. The Slack app's signing secret |
+| `SLACK_REMINDER_HOUR_UTC` | Optional. The UTC hour player messages go out (default `18`) |
 | `DAILY_SECRET` | Optional but recommended in production. Seeds the daily challenge's flags so they can't be predicted. Falls back to `IP_SALT`, then a fixed default |
 
 ## Running locally
@@ -196,7 +237,15 @@ To run the API tests, point them at a throwaway Postgres database (they create t
 DATABASE_URL=postgres://.../pride_test npm test
 ```
 
-They boot the server twice, to check the schema is safe to re-run, then check the pages, a full guest run and the anti-cheat guards.
+They run in three parts at the same time, each in its own database: the quiz (pages, runs, leaderboards and the anti-cheat guards), the Slack bot across three boots, and an unreachable database.
+
+The browser tests need Playwright's browsers once (`npx playwright install chromium firefox webkit`), then `npm run test:browser` with the same `DATABASE_URL`. Set `SHOTS=folder` to save screenshots.
+
+To see how it copes with a crowd, `test/load.mjs` has 500 players open the site within three seconds and play a sprint each (local databases only):
+
+```sh
+DATABASE_URL=postgres://localhost/pride_test node test/load.mjs 500 1500
+```
 
 ## CI
 
@@ -204,6 +253,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request into `sta
 
 - **Syntax**: `node --check` on every source file.
 - **API tests**: `npm test` against a fresh Postgres.
+- **Browser tests**: `npm run test:browser` plays the quiz in Chromium, Firefox and WebKit (Safari), one job each. It covers every kind of quiz, dropped connections, and every page at phone, landscape and desktop sizes, with an accessibility check.
 - **Docker build**: the same image Orchard builds.
 - **Repo rules**: only `staging` can go into `main`, schema changes are add-only, and warnings if `src/points.js` changed without a `POINTS_VERSION` bump or a release doesn't bump `package.json`.
 

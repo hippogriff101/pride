@@ -6,10 +6,11 @@
 <title>Pride quiz admin</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--bad:#d7263d;--ok:#1f9d55}
+@font-face{font-family:Rubik;src:url(/fonts/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:#f6f2fb;--card:#fff;--ink:#1d1230;--mute:#6a5f78;--line:#e2d9ec;--acc:#c1006a;--bad:#d7263d;--ok:#1f9d55;--on:#fff;--okt:#15803d;--badt:#c01c33}
+@media (prefers-color-scheme:dark){:root{--bg:#170f20;--card:#241a31;--ink:#f4eefb;--mute:#ab9fbc;--line:#3a2c4b;--acc:#ff63b0;--on:#22091a;--okt:#4ade80;--badt:#ff8a98}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
@@ -22,12 +23,12 @@ h1{margin:0;font-size:clamp(26px,3.4vw,34px);line-height:1.05}
 h2{margin:32px 0 12px;font-size:20px}
 .muted{color:var(--mute)}
 .btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:500;font-size:14px}
-.btn.bad{border-color:var(--bad);color:var(--bad)}.btn.ok{border-color:var(--ok);color:var(--ok)}
+.btn.bad{border-color:var(--badt);color:var(--badt)}.btn.ok{border-color:var(--okt);color:var(--okt)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .kpi span{display:block;font-size:13px;color:var(--mute)}
 .kpi b{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
-.kpi.alert b{color:var(--bad)}
+.kpi.alert b{color:var(--badt)}
 .chart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .bars{display:flex;align-items:flex-end;gap:3px;height:160px}
 .bars div{flex:1;display:flex;flex-direction:column-reverse;height:100%}
@@ -45,8 +46,9 @@ th{font-size:12px;color:var(--mute);font-weight:500}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
-.tag.bad{border-color:var(--bad);color:var(--bad)}
+.tag.bad{border-color:var(--badt);color:var(--badt)}
 .search{font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:min(360px,100%);margin-bottom:12px}
+.slacktest{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.slacktest .search{margin:0;width:min(240px,100%)}
 .empty{padding:22px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px}
 .times{font-size:12px;color:var(--mute);max-width:260px}
 .fgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
@@ -64,7 +66,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .frow small.needs.unmet{color:var(--bad)}
 .fwarn{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 .fwarn p{margin:0;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--mute)}
-.fwarn p.bad{border-left-color:var(--bad)}.fwarn p.warn{border-left-color:#e0a100}.fwarn p.info{border-left-color:#5b8def}
+.fwarn p.ok{border-left-color:var(--ok)}.fwarn p.bad{border-left-color:var(--bad)}.fwarn p.warn{border-left-color:#e0a100}.fwarn p.info{border-left-color:#5b8def}
 .ov{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:16px;background:#0008}.ov.on{display:grid}
 .sheet{width:min(440px,100%);background:var(--card);border-radius:16px;padding:22px}
 .sheet input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:10px 0 14px}
@@ -80,6 +82,10 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
   <div id="dash" hidden>
     <div class="kpis" id="kpis"></div>
 
+    <h2>Daily active players, last 30 days</h2>
+    <div class="chart"><div class="bars" id="dauBars"></div><div class="axis" id="dauAxis"></div>
+      <div class="legend"><i></i>Signed-in players who used the site that day (UTC) &nbsp; · &nbsp;<span id="dauLine"></span><br>Days before this chart was added only count players who finished a run or signed in.</div></div>
+
     <h2>Runs per day, last 30 days</h2>
     <div class="chart"><div class="bars" id="bars"></div><div class="axis" id="axis"></div>
       <div class="legend"><i></i>Signed-in runs &nbsp; <i class="g"></i>Guest runs &nbsp; · &nbsp;<span id="visitsLine"></span></div></div>
@@ -88,6 +94,10 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
       <div><h2>Popular quizzes, last 7 days</h2><div id="quizzes"></div></div>
       <div><h2>Admin log</h2><div id="log" class="scroll"></div></div>
     </div>
+
+    <h2>Slack bot</h2>
+    <p class="muted">Deploy notes and the daily digest go to the admin channel. Players get at most one DM a day: a daily reminder, a weekly recap or a milestone. Every message the bot tries to send is logged here, so you can see what failed and why.</p>
+    <div id="slack"></div>
 
     <h2>Feature flags</h2>
     <p class="muted">Switch features on, off, or on for admins only (handy for testing). Changes apply within a few seconds.</p>
@@ -110,7 +120,7 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
 <footer><div class="wrap meta">Pride flag quiz admin · <span id="ver">Version <code>…</code></span> · made by Freddie, built with Claude Opus 5.5 · <a href="https://github.com/hippogriff101/pride">GitHub</a></div></footer>
 <div class="ov" id="ov" role="dialog" aria-modal="true"><form class="sheet" id="banForm">
   <b id="banTitle">Ban player</b>
-  <p class="muted" style="margin:6px 0 0">They'll be signed out, hidden from leaderboards and blocked from starting runs.</p>
+  <p class="muted" style="margin:6px 0 0">They'll be hidden from leaderboards and blocked from starting runs. They stay signed in, so they can see the reason.</p>
   <input id="banReason" placeholder="Reason (shown to them)" maxlength="300" aria-label="Reason">
   <div class="acts"><button class="btn bad">Ban</button><button type="button" class="btn" id="banCancel">Cancel</button></div>
 </form></div>
@@ -131,8 +141,14 @@ let QUIZ = {};
 
 async function stats() {
   const s = await api('/api/admin/stats'), t = s.totals;
-  const k = [['Players', t.users], ['New this week', t.new_users_7d], ['Active today', t.active_1d], ['Active this week', t.active_7d], ['Runs finished', t.runs], ['Runs today', t.runs_1d], ['Guest runs', t.guest_runs], ['Flagged, to review', t.flagged_pending, t.flagged_pending > 0], ['Banned', t.banned]];
+  const k = [['Players', t.users], ['New this week', t.new_users_7d], ['Active today (DAU)', t.dau], ['Active yesterday', t.dau_yesterday], ['Active in 7 days (WAU)', t.wau], ['Active in 30 days (MAU)', t.mau], ['Runs finished', t.runs], ['Runs today', t.runs_1d], ['Guest runs', t.guest_runs], ['Flagged, to review', t.flagged_pending, t.flagged_pending > 0], ['Banned', t.banned]];
   $('kpis').innerHTML = k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('');
+  const dMax = Math.max(1, ...s.activePerDay.map(d => d.users));
+  $('dauBars').innerHTML = s.activePerDay.map(d => `<div title="${d.day}: ${d.users} active"><i style="height:${d.users / dMax * 100}%"></i></div>`).join('');
+  $('dauAxis').innerHTML = `<span>${s.activePerDay[0]?.day.slice(5) || ''}</span><span>Peak ${dMax}</span><span>Today</span>`;
+  // Stickiness: the average day's actives over the last 7 full days, as a share of everyone active in 30 days.
+  const week = s.activePerDay.slice(-8, -1), avg = week.reduce((a, d) => a + d.users, 0) / Math.max(1, week.length);
+  $('dauLine').textContent = `${avg.toFixed(1)} a day on average over the last 7 full days${t.mau ? `, ${Math.round(avg / t.mau * 100)}% of monthly players` : ''}`;
   const max = Math.max(1, ...s.perDay.map(d => d.runs));
   $('bars').innerHTML = s.perDay.map(d => `<div title="${d.day}: ${d.runs} runs (${d.guest} guest)"><i style="height:${(d.runs - d.guest) / max * 100}%"></i><i class="g" style="height:${d.guest / max * 100}%"></i></div>`).join('');
   $('axis').innerHTML = `<span>${s.perDay[0]?.day.slice(5) || ''}</span><span>Peak ${max}</span><span>Today</span>`;
@@ -161,12 +177,44 @@ async function users() {
     <td><div class="acts">${u.banned_at ? `<button class="btn ok" data-u="${u.id}" data-a="unban">Unban</button>` : `<button class="btn bad" data-ban="${u.id}" data-name="${esc(u.display_name)}">Ban</button>`}
       ${u.username ? `<button class="btn" data-u="${u.id}" data-a="reset-username" data-confirm="Make ${esc(u.username)} pick a new username?">Reset username</button>` : ''}
       <button class="btn" data-u="${u.id}" data-a="wipe-scores" data-confirm="Remove all of ${esc(u.display_name)}'s scores?">Wipe scores</button>
-      <button class="btn" data-u="${u.id}" data-a="${u.is_admin ? 'remove-admin' : 'make-admin'}">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No players found.</div>';
+      <button class="btn" data-u="${u.id}" data-a="${u.is_admin ? 'remove-admin' : 'make-admin'}" data-confirm="Change admin?">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No players found.</div>';
 }
 
 async function log() {
   const rows = await api('/api/admin/log');
   $('log').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Did</th></tr></thead><tbody>${rows.map(l => `<tr><td>${ago(l.created_at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}${l.target ? ' · ' + esc(l.target) : ''}${l.detail && !/^[0-9a-f-]{36}$/.test(l.detail) ? '<br><span class="muted">' + esc(l.detail) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No admin actions yet.</div>';
+}
+
+const SLACK_KIND = { deploy: 'Deploy note', digest: 'Daily digest', test: 'Test message', daily: 'Daily reminder', weekly: 'Weekly recap', milestone: 'Milestone' };
+async function slackPanel(note) {
+  const s = await api('/api/admin/slack'), p = s.players, to = $('slackTo')?.value || '';
+  const sent = s.perDay.reduce((a, d) => a + d.sent, 0), failed = s.perDay.reduce((a, d) => a + d.failed, 0);
+  const lines = [];
+  if (!s.configured) lines.push(['info', "The Slack bot is off on this deployment: <code>SLACK_BOT_TOKEN</code> isn't set. Nothing is being sent."]);
+  else if (!s.bot.ok) lines.push(['bad', `The bot can't connect to Slack. ${esc(s.bot.hint)}`]);
+  else lines.push(['ok', `Connected to <b>${esc(s.bot.team)}</b> as <b>${esc(s.bot.name)}</b>.`]);
+  if (s.configured && !s.adminChannel) lines.push(['warn', "<code>SLACK_ADMIN_CHANNEL</code> isn't set, so deploy notes and the daily digest aren't being posted."]);
+  if (s.configured) lines.push(s.dms === 'on' ? ['ok', `Messages to players are <b>on</b>. They go out at ${String(s.hour).padStart(2, '0')}:00 UTC.`]
+    : s.dms === 'admins' ? ['info', `Messages to players are on for <b>admins only</b>, at ${String(s.hour).padStart(2, '0')}:00 UTC. Switch "Slack messages to players" to On below when you're happy.`]
+    : ['info', 'Messages to players are <b>off</b>. Switch on "Slack messages to players" below to start them.']);
+  if (s.configured && !s.signing) lines.push(['warn', "<code>SLACK_SIGNING_SECRET</code> isn't set, so the bot's Home tab and the buttons on its messages won't work."]);
+  if (s.scopeRefused) lines.push(['bad', "Hack Club Auth refused the <code>slack_id</code> scope, so players are signing in without a Slack ID. Allow that scope on the Hack Club Auth app."]);
+  const rem = s.reminders;
+  const k = [['Players with a Slack ID', p.with_slack], ['Hack Club sign-ins', p.hack_club], ['Daily reminders on', p.daily_on], ['Weekly recaps on', p.weekly_on], ['Milestones on', p.milestones_on],
+    ["Can't be reached", p.stopped, p.stopped > 0], ['Messages sent, 14 days', sent], ['Failed, 14 days', failed, failed > 0],
+    ['Played after a reminder, 14 days', rem.sent ? `${rem.played} of ${rem.sent}` : '—']];
+  $('slack').innerHTML = `<div class="fwarn">${lines.map(([l, t]) => `<p class="${l}">${t}</p>`).join('')}</div>
+    <div class="kpis">${k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('')}</div>
+    ${s.configured ? `<div class="slacktest"><span class="muted">Send yourself a player message, built from your own account:</span>
+      ${s.mySlack ? ['daily', 'weekly', 'milestone'].map(kd => `<button class="btn" data-slackpreview="${kd}">${SLACK_KIND[kd]}</button>`).join('') : '<span class="muted">sign out and in again with Hack Club first, so the quiz knows your Slack ID.</span>'}</div>` : ''}
+    ${s.configured ? `<div class="slacktest"><input class="search" id="slackTo" placeholder="Slack member ID, e.g. U012AB3CDE" aria-label="Slack member ID" value="${esc(to)}">
+      <button class="btn" data-slacktest="dm">Send test DM</button>${s.adminChannel ? '<button class="btn" data-slacktest="channel">Send test to admin channel</button>' : ''}
+      <span class="muted" id="slackOut" role="status">${esc(note || '')}</span></div>` : ''}
+    <div class="two">
+      <div class="scroll">${s.kinds.length ? `<table><thead><tr><th>Kind, last 14 days</th><th class="n">Sent</th><th class="n">Failed</th><th>Last</th></tr></thead><tbody>${s.kinds.map(r => `<tr><td>${esc(SLACK_KIND[r.kind] || r.kind)}</td><td class="n">${r.sent}</td><td class="n">${r.failed}</td><td>${ago(r.last)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing sent in the last 14 days.</div>'}</div>
+      <div class="scroll">${s.recent.length ? `<table><thead><tr><th>When</th><th>What</th><th>To</th><th>Result</th></tr></thead><tbody>${s.recent.map(r => `<tr><td>${ago(r.created_at)}</td><td>${esc(SLACK_KIND[r.kind] || r.kind)}</td><td>${esc(r.to)}</td>
+        <td>${r.status === 'sent' ? 'sent' : r.status === 'failed' ? `<span class="tag bad">failed</span><br><span class="muted">${esc(r.hint)}${r.attempts > 1 ? ` (${r.attempts} tries)` : ''}</span>` : '<span class="tag">sending</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No messages yet.</div>'}</div>
+    </div>`;
 }
 
 async function flags() {
@@ -190,7 +238,7 @@ fetch('/api/meta').then(r => r.json()).then(m => {
   if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
-const refresh = () => Promise.all([stats(), flags(), flagged(), refs(), users(), log()]);
+const refresh = () => Promise.all([stats(), slackPanel(), flags(), flagged(), refs(), users(), log()]);
 
 // confirm-in-place: the first click arms the button, the second does it
 let banTarget = null;
@@ -201,8 +249,20 @@ document.addEventListener('click', async e => {
     try { await api(`/api/admin/flags/${b.dataset.flag}`, { state: b.dataset.s }); flags(); log(); } catch (err) { b.textContent = err.message; }
     return;
   }
+  if (b.dataset.slackpreview) {
+    b.disabled = true;
+    try { await api('/api/admin/slack/preview', { kind: b.dataset.slackpreview }); await slackPanel('Sent. Check your Slack DMs.'); log(); }
+    catch (err) { await slackPanel(err.message).catch(() => {}); }
+    return;
+  }
+  if (b.dataset.slacktest) {
+    b.disabled = true;
+    try { await api('/api/admin/slack/test', { to: b.dataset.slacktest === 'channel' ? 'channel' : $('slackTo').value.trim() }); await slackPanel('Sent. Check Slack.'); log(); }
+    catch (err) { await slackPanel(err.message).catch(() => {}); }
+    return;
+  }
   if (b.dataset.ban) { banTarget = b.dataset; $('banTitle').textContent = `Ban ${b.dataset.name}`; $('banReason').value = ''; $('ov').classList.add('on'); $('banReason').focus(); return; }
-  if (b.dataset.confirm && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; }, 4000); return; }
+  if (b.dataset.confirm && !b.dataset.armed) { const label = b.textContent; b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 4000); return; }
   try {
     if (b.dataset.bonus) await api(`/api/admin/bonus/${b.dataset.bonus}/${b.dataset.a}`, {});
     else if (b.dataset.run) await api(`/api/admin/runs/${b.dataset.run}/${b.dataset.a}`, {});

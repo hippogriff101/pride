@@ -1,0 +1,36 @@
+# Slack app manifest for the production bot (pride.yershon.dev).
+# Create the app at https://api.slack.com/apps → Create New App → From a manifest, and paste this in.
+# Setup steps are in the README under "Slack bot". Manifests can't set a logo, so upload public/icons/maskable-512.png by hand.
+display_information:
+  name: Pride Quiz
+  description: Reminders and stats from the Pride flag quiz at pride.yershon.dev
+  background_color: "#732982"
+features:
+  app_home:
+    # The Home tab shows a player's streak, points and notification switches.
+    home_tab_enabled: true
+    # The Messages tab is on so the bot can DM players, and read-only so players can't message it.
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: true
+  bot_user:
+    display_name: Pride Quiz
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      # Post in channels the bot has been invited to, and DM members by their Slack ID.
+      - chat:write
+settings:
+  # Tells the quiz when someone opens the Home tab. Slack checks this URL, and it stays "unverified"
+  # until the quiz is deployed with SLACK_SIGNING_SECRET set (see the README).
+  event_subscriptions:
+    request_url: https://pride.yershon.dev/slack/events
+    bot_events:
+      - app_home_opened
+  # Button presses: "Turn off …" on a message, and the switches on the Home tab.
+  interactivity:
+    is_enabled: true
+    request_url: https://pride.yershon.dev/slack/interactivity
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
