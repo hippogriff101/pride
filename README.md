@@ -234,6 +234,8 @@ DATABASE_URL=postgres://.../pride_test npm test
 
 They run in three parts at the same time, each in its own database: the quiz (pages, runs, leaderboards and the anti-cheat guards), the Slack bot across three boots, and an unreachable database.
 
+The browser tests need Playwright's browsers once (`npx playwright install chromium firefox webkit`), then `npm run test:browser` with the same `DATABASE_URL`. Set `SHOTS=folder` to save screenshots.
+
 To see how it copes with a crowd, `test/load.mjs` has 500 players open the site within three seconds and play a sprint each (local databases only):
 
 ```sh
@@ -246,6 +248,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request into `sta
 
 - **Syntax**: `node --check` on every source file.
 - **API tests**: `npm test` against a fresh Postgres.
+- **Browser tests**: `npm run test:browser` plays the quiz in Chromium, Firefox and WebKit (Safari), one job each. It covers every kind of quiz, dropped connections, and every page at phone, landscape and desktop sizes, with an accessibility check.
 - **Docker build**: the same image Orchard builds.
 - **Repo rules**: only `staging` can go into `main`, schema changes are add-only, and warnings if `src/points.js` changed without a `POINTS_VERSION` bump or a release doesn't bump `package.json`.
 

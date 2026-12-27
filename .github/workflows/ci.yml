@@ -48,6 +48,35 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/pride_test
 
+  browsers:
+    name: Browser tests (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pride_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run test:browser ${{ matrix.engine }}
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/pride_test
+
   docker:
     name: Docker build
     runs-on: ubuntu-latest

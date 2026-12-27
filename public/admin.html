@@ -6,10 +6,11 @@
 <title>Pride quiz admin</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--bad:#d7263d;--ok:#1f9d55}
+@font-face{font-family:Rubik;src:url(/fonts/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:#f6f2fb;--card:#fff;--ink:#1d1230;--mute:#6a5f78;--line:#e2d9ec;--acc:#c1006a;--bad:#d7263d;--ok:#1f9d55;--on:#fff;--okt:#15803d;--badt:#c01c33}
+@media (prefers-color-scheme:dark){:root{--bg:#170f20;--card:#241a31;--ink:#f4eefb;--mute:#ab9fbc;--line:#3a2c4b;--acc:#ff63b0;--on:#22091a;--okt:#4ade80;--badt:#ff8a98}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
@@ -22,12 +23,12 @@ h1{margin:0;font-size:clamp(26px,3.4vw,34px);line-height:1.05}
 h2{margin:32px 0 12px;font-size:20px}
 .muted{color:var(--mute)}
 .btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:500;font-size:14px}
-.btn.bad{border-color:var(--bad);color:var(--bad)}.btn.ok{border-color:var(--ok);color:var(--ok)}
+.btn.bad{border-color:var(--badt);color:var(--badt)}.btn.ok{border-color:var(--okt);color:var(--okt)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .kpi span{display:block;font-size:13px;color:var(--mute)}
 .kpi b{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
-.kpi.alert b{color:var(--bad)}
+.kpi.alert b{color:var(--badt)}
 .chart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .bars{display:flex;align-items:flex-end;gap:3px;height:160px}
 .bars div{flex:1;display:flex;flex-direction:column-reverse;height:100%}
@@ -45,7 +46,7 @@ th{font-size:12px;color:var(--mute);font-weight:500}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
-.tag.bad{border-color:var(--bad);color:var(--bad)}
+.tag.bad{border-color:var(--badt);color:var(--badt)}
 .search{font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:min(360px,100%);margin-bottom:12px}
 .slacktest{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.slacktest .search{margin:0;width:min(240px,100%)}
 .empty{padding:22px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px}
@@ -119,7 +120,7 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
 <footer><div class="wrap meta">Pride flag quiz admin · <span id="ver">Version <code>…</code></span> · made by Freddie, built with Claude Opus 5.5 · <a href="https://github.com/hippogriff101/pride">GitHub</a></div></footer>
 <div class="ov" id="ov" role="dialog" aria-modal="true"><form class="sheet" id="banForm">
   <b id="banTitle">Ban player</b>
-  <p class="muted" style="margin:6px 0 0">They'll be signed out, hidden from leaderboards and blocked from starting runs.</p>
+  <p class="muted" style="margin:6px 0 0">They'll be hidden from leaderboards and blocked from starting runs. They stay signed in, so they can see the reason.</p>
   <input id="banReason" placeholder="Reason (shown to them)" maxlength="300" aria-label="Reason">
   <div class="acts"><button class="btn bad">Ban</button><button type="button" class="btn" id="banCancel">Cancel</button></div>
 </form></div>
@@ -176,7 +177,7 @@ async function users() {
     <td><div class="acts">${u.banned_at ? `<button class="btn ok" data-u="${u.id}" data-a="unban">Unban</button>` : `<button class="btn bad" data-ban="${u.id}" data-name="${esc(u.display_name)}">Ban</button>`}
       ${u.username ? `<button class="btn" data-u="${u.id}" data-a="reset-username" data-confirm="Make ${esc(u.username)} pick a new username?">Reset username</button>` : ''}
       <button class="btn" data-u="${u.id}" data-a="wipe-scores" data-confirm="Remove all of ${esc(u.display_name)}'s scores?">Wipe scores</button>
-      <button class="btn" data-u="${u.id}" data-a="${u.is_admin ? 'remove-admin' : 'make-admin'}">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No players found.</div>';
+      <button class="btn" data-u="${u.id}" data-a="${u.is_admin ? 'remove-admin' : 'make-admin'}" data-confirm="Change admin?">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No players found.</div>';
 }
 
 async function log() {
@@ -261,7 +262,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (b.dataset.ban) { banTarget = b.dataset; $('banTitle').textContent = `Ban ${b.dataset.name}`; $('banReason').value = ''; $('ov').classList.add('on'); $('banReason').focus(); return; }
-  if (b.dataset.confirm && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; }, 4000); return; }
+  if (b.dataset.confirm && !b.dataset.armed) { const label = b.textContent; b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 4000); return; }
   try {
     if (b.dataset.bonus) await api(`/api/admin/bonus/${b.dataset.bonus}/${b.dataset.a}`, {});
     else if (b.dataset.run) await api(`/api/admin/runs/${b.dataset.run}/${b.dataset.a}`, {});

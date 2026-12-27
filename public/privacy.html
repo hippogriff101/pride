@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · Pride flag quiz</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--acc:light-dark(#c1006a,#ff63b0)}
+@font-face{font-family:Rubik;src:url(/fonts/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:#f6f2fb;--ink:#1d1230;--mute:#6a5f78;--acc:#c1006a}
+@media (prefers-color-scheme:dark){:root{--bg:#170f20;--ink:#f4eefb;--mute:#ab9fbc;--acc:#ff63b0}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Rubik,system-ui,sans-serif}
 .edge{display:flex;height:8px}.edge i{flex:1}
 main{max-width:680px;margin:0 auto;padding:28px max(4vw,16px) 64px}
