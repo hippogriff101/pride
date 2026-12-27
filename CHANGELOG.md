@@ -17,6 +17,7 @@ The biggest update so far: more reasons to come back, and a quiz that keeps work
 - **Bad signal is fine.** If your connection drops, the quiz sends your answer again and never counts it twice. Reload in the middle of a run and you can carry on.
 - **Works on more devices.** Fixed for small phones, phones held sideways, older browsers, keyboards, screen readers and Reduce Motion. If you have Reduce Motion on, you can now see which answer was right.
 - The Back button no longer starts a new run after you finish one.
+- During maintenance you're told so, instead of "Something went wrong".
 - You stay signed in as long as you visit once a month.
 - **Suggest a flag** if we're missing one.
 
