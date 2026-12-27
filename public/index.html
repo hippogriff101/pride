@@ -59,12 +59,13 @@ nav.main a:hover{color:var(--ink)}
 nav.main a.on{background:var(--soft);color:var(--ink)}
 .who{display:flex;align-items:center;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border-radius:10px;background:var(--soft);font-weight:500;text-decoration:none;color:var(--ink)}
-.chip b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--on);font-size:13px}
+.chip b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--on);font-size:13px}
 @media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}
   .who{max-width:62%}.who .chip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#logout{display:none}
   .wideonly{display:none}th,td{padding:10px}}
 /* While playing, the flags get the room: no menu or notices on small screens. */
 @media(max-width:640px),(max-height:520px){body.playing header,body.playing #banner,body.playing .envbar{display:none}}
+@media(max-width:370px){.seg button{padding:0 11px}.who .chip{max-width:150px}}
 @media(hover:none){#qEnter,.opts kbd{display:none!important}}
 main{padding-bottom:64px;min-height:70vh}
 body.locked{overflow:hidden}
