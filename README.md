@@ -109,6 +109,7 @@ Site: maintenance mode, new sign-ups, guest play, referrals, username changes. S
   - Your best run on each quiz counts in full on the points leaderboard. Each quiz shows its maximum, so players can see when they've maxed one out.
   - **Practice bonus:** every counted run at 80%+ also earns 15% of its points, ×0.7 for each repeat of the same quiz that day, capped at 25 a day. Effort shows up, but grinding one quiz stays small.
   - If you change the formula, bump `POINTS_VERSION` and every finished run is re-scored on the next boot.
+- **This week**: points earned since Monday 00:00 UTC (best run on each quiz that week, plus practice), so everyone starts level each week. The `weekly_board` flag controls it. API: `GET /api/leaderboard/week`.
 - **Speedruns** rank only 100% runs, by time.
 
 ## Referrals

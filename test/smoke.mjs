@@ -260,6 +260,22 @@ check('daily info has the streak and calendar', async () => {
     assert.equal(d.streak, 3); assert.equal(d.best, 3); assert.equal(d.days.length, 3); assert.equal(d.days.at(-1).score, 80);
   });
 });
+check('weekly board counts this week only, best run per quiz, and knows your place', async () => {
+  await withDb(async db => {
+    const tag = Date.now().toString(36), a = await signedIn(db, 'wa_' + tag, false), b = await signedIn(db, 'wb_' + tag, false);
+    const monday = `(date_trunc('week', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`;
+    const add = (u, quiz, points, when) => db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, score, duration_ms, points, points_v, practice) VALUES ($1, $2, 'k', '{}', 'finished', ${when}, 100, 1000, $3, 99, 1)`, [u.id, quiz, points]);
+    await add(a, 'name-all', 90000, monday); await add(a, 'name-all', 50000, monday); await add(a, 'find-all', 10000, monday); await add(a, 'type-all', 500000, monday + ` - interval '1 minute'`);
+    await add(b, 'name-all', 95000, monday);
+    const w = (await api('/api/leaderboard/week', { as: b.as })).json, row = w.rows.find(r => r.name === 'wa_' + tag);
+    assert.equal(row.points, 100003, 'best of each quiz, plus practice, nothing from last week'); assert.equal(row.quizzes, 2);
+    assert.equal(w.you.points, 95001); assert.equal(w.you.ahead.name, 'wa_' + tag); assert.equal(w.you.ahead.gap, 5002);
+    assert.equal(w.last[0].name, 'wa_' + tag); assert.ok(!('id' in w.rows[0])); assert.ok(Date.parse(w.endsAt) > Date.now());
+    assert.equal((await api('/api/me/standing', { as: b.as })).json.points, 95001);
+    await db.query('DELETE FROM users WHERE id = ANY($1)', [[a.id, b.id]]);
+  });
+  assert.equal((await api('/api/me/standing')).status, 401);
+});
 check('daily leaderboard responds', async () => {
   const r = await api('/api/leaderboard/daily'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.json.rows));
   assert.equal((await api('/api/leaderboard/daily?day=nonsense')).status, 200);
