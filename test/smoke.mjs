@@ -240,6 +240,26 @@ check('daily is the same flags for everyone, and a full run gives a share grid',
   assert.equal(res.firstTry, misses.filter(m => m === 0).length);
   assert.equal(res.points, 0, 'the daily never earns points');
 });
+check('streaks: a freeze is earned every 7 days and saves a missed one', async () => {
+  const { streakFrom } = await import('../src/streak.js');
+  const day = n => new Date(Date.UTC(2027, 1, 1 + n)).toISOString().slice(0, 10), run = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => day(a + i));
+  assert.deepEqual(streakFrom([], day(0)), { streak: 0, best: 0, freezes: 0, frozen: [] });
+  assert.equal(streakFrom(run(0, 2), day(3)).streak, 3, 'today not played yet keeps it');
+  assert.equal(streakFrom(run(0, 2), day(4)).streak, 0, 'a missed day with no freeze ends it');
+  const saved = streakFrom([...run(0, 6), ...run(8, 9)], day(9));
+  assert.deepEqual(saved, { streak: 9, best: 9, freezes: 0, frozen: [day(7)] }, 'the freeze covers one day and does not add to the streak');
+  assert.equal(streakFrom([...run(0, 6), day(9)], day(9)).streak, 1, 'two missed days need two freezes');
+  assert.equal(streakFrom(run(0, 29), day(29)).freezes, 2, 'never more than two');
+  assert.equal(streakFrom([...run(0, 13), day(16)], day(16)).streak, 15);
+});
+check('daily info has the streak and calendar', async () => {
+  await withDb(async db => {
+    const p = await signedIn(db, 'st_' + Date.now().toString(36), false);
+    for (const ago of [1, 2, 3]) await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day, score, duration_ms) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date - $2::int, 80, 42000)`, [p.id, ago]);
+    const d = (await api('/api/daily', { as: p.as })).json;
+    assert.equal(d.streak, 3); assert.equal(d.best, 3); assert.equal(d.days.length, 3); assert.equal(d.days.at(-1).score, 80);
+  });
+});
 check('daily leaderboard responds', async () => {
   const r = await api('/api/leaderboard/daily'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.json.rows));
   assert.equal((await api('/api/leaderboard/daily?day=nonsense')).status, 200);

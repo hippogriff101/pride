@@ -13,6 +13,7 @@ import { SCHEMA } from './schema.js';
 import { ADMIN_CHANNEL, slackReady, slackId, slack, sendOnce, slackHint, verifySlack, respond, NOTIFY, playerMessage, turnedOff, homeView } from './slack.js';
 import { GUIDE } from './guide.js';
 import { staticFiles } from './static.js';
+import { streakFrom, FREEZE } from './streak.js';
 import { HISTORY } from './history.js';
 
 const env = process.env;
@@ -481,15 +482,8 @@ const DAY_MS = 86400e3;
 const dayMs = d => Date.parse(d + 'T00:00:00Z');
 const DAILY_BOARD = `FROM runs r JOIN users u ON u.id = r.user_id
   WHERE r.daily_day = $1 AND r.status = 'finished' AND NOT r.flagged AND u.banned_at IS NULL AND u.username IS NOT NULL`;
-// Days in a row with a finished daily. Today not played yet doesn't break the streak until the day is over.
-async function dailyStreak(userId) {
-  const days = (await q(`SELECT daily_day::text AS d FROM runs WHERE user_id = $1 AND daily_day IS NOT NULL AND status = 'finished'
-    ORDER BY daily_day DESC LIMIT 400`, [userId])).rows.map(r => dayMs(r.d));
-  let want = dayMs(today()), n = 0;
-  if (days[0] !== want) want -= DAY_MS;
-  for (const d of days) { if (d !== want) break; n++; want -= DAY_MS; }
-  return n;
-}
+const dailyDays = async userId => (await q(`SELECT daily_day::text AS day, score FROM runs WHERE user_id = $1 AND daily_day IS NOT NULL AND status = 'finished' ORDER BY daily_day`, [userId])).rows;
+const dailyStreak = async userId => streakFrom((await dailyDays(userId)).map(r => r.day), today()).streak;   // see src/streak.js
 const dailyRank = async (day, score, duration, userId) => (await one(`SELECT COUNT(*)::int + 1 AS r ${DAILY_BOARD}
   AND r.user_id <> $4 AND (r.score > $2 OR (r.score = $2 AND r.duration_ms < $3))`, [day, score, duration, userId])).r;
 const dailyResult = (st, durationMs, flagged) => ({ score: Math.round(100 * st.firstTry / st.qs.length), durationMs, firstTry: st.firstTry, total: st.qs.length,
@@ -505,7 +499,7 @@ app.get('/api/leaderboard/daily', async c => {
 
 const dailyInfo = async c => {
   const u = me(c), day = today();
-  const out = { day, number: dailyNumber(day), count: DAILY.count, enabled: flag(c, 'daily'), nextAt: new Date(dayMs(day) + DAY_MS).toISOString(), played: null, active: false, streak: 0 };
+  const out = { day, number: dailyNumber(day), count: DAILY.count, enabled: flag(c, 'daily'), nextAt: new Date(dayMs(day) + DAY_MS).toISOString(), played: null, active: false, streak: 0, best: 0, freezes: 0, frozen: [], freezeEvery: FREEZE.every, freezeMax: FREEZE.max, days: [] };
   if (!u) return (out);
   const r = await one(`SELECT status, state, started_at, duration_ms, flagged FROM runs WHERE user_id = $1 AND daily_day = $2`, [u.id, day]);
   if (r?.status === 'active' && Date.now() - new Date(r.started_at) < RUN_TTL_MS) out.active = true;
@@ -513,7 +507,8 @@ const dailyInfo = async c => {
     out.played = { status: 'finished', ...dailyResult(r.state, r.duration_ms, r.flagged) };
     if (!r.flagged) out.played.rank = await dailyRank(day, out.played.score, r.duration_ms, u.id);
   } else if (r) out.played = { status: r.status === 'removed' ? 'removed' : 'unfinished' };
-  out.streak = await dailyStreak(u.id);
+  const days = await dailyDays(u.id);
+  Object.assign(out, streakFrom(days.map(d => d.day), day), { days: days.slice(-35) });   // enough for the five-week calendar
   return (out);
 };
 app.get('/api/daily', async c => c.json(await dailyInfo(c)));
