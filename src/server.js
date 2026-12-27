@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
+import { compress } from 'hono/compress';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import pg from 'pg';
 import crypto from 'node:crypto';
@@ -12,6 +12,7 @@ const VERSION = loadVersion(process.cwd());
 import { SCHEMA } from './schema.js';
 import { ADMIN_CHANNEL, slackReady, slackId, slack, sendOnce, slackHint, verifySlack, respond, NOTIFY, playerMessage, turnedOff, homeView } from './slack.js';
 import { GUIDE } from './guide.js';
+import { staticFiles } from './static.js';
 import { HISTORY } from './history.js';
 
 const env = process.env;
@@ -24,7 +25,7 @@ const REPO = 'https://github.com/hippogriff101/pride';
 // Seeds the daily challenge's flags. Set DAILY_SECRET in production so nobody can work out tomorrow's daily.
 const DAILY_SECRET = env.DAILY_SECRET || env.IP_SALT || 'pride-daily';
 
-const db = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
+const db = new pg.Pool({ connectionString: env.DATABASE_URL, max: +(env.DB_POOL || 15), connectionTimeoutMillis: 10000 });
 // If the database restarts, idle connections are dropped and the pool emits 'error'.
 // Unhandled, that crashes the server; the pool replaces the connection on the next query anyway.
 db.on('error', e => console.error('database connection lost:', e.code || e.message));
@@ -44,10 +45,9 @@ function ipOf(c) {
   return chain.find(ip => !PRIVATE_IP.test(ip)) || null;
 }
 const ipHash = ip => ip ? crypto.createHash('sha256').update((env.IP_SALT || 'pride') + ip).digest('hex').slice(0, 16) : null;
-// Guests are told apart by IP when we have one, otherwise by a random browser cookie.
+// Guests are told apart by a random browser cookie. A whole school or event can share one IP
+// address, so that only has a much higher limit of its own (see tooMany).
 function guestKey(c) {
-  const ip = ipOf(c);
-  if (ip) return 'ip' + ipHash(ip);
   let g = getCookie(c, 'gid');
   if (!g || !/^[A-Za-z0-9_-]{16,32}$/.test(g)) { g = crypto.randomBytes(12).toString('base64url'); setCookie(c, 'gid', g, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 365 * 86400 }); }
   return 'g' + g;
@@ -56,24 +56,53 @@ function guestKey(c) {
 // ---------- tiny in-memory rate limiter ----------
 const buckets = new Map();
 function limited(key, max, windowMs) {
-  const now = Date.now(), b = buckets.get(key) || [];
-  const fresh = b.filter(t => now - t < windowMs);
-  fresh.push(now); buckets.set(key, fresh);
-  return fresh.length > max;
+  const now = Date.now(), fresh = (buckets.get(key) || []).filter(t => now - t < windowMs);
+  const over = fresh.length >= max;
+  if (!over) fresh.push(now);   // refused tries aren't remembered, so hammering can't grow the list
+  buckets.set(key, fresh);
+  return over;
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of buckets) if (!v.some(t => now - t < 3600e3)) buckets.delete(k); }, 600e3).unref();
 
+// ---------- shared answers ----------
+// Leaderboards are the same for everyone, so when many people open one at once they share a single
+// query, and its answer is kept for a few seconds. Finishing a run or an admin action clears it.
+const BOARD_CACHE_MS = +(env.BOARD_CACHE_MS ?? 3000);
+const shared = new Map();
+function share(key, fn) {
+  const hit = shared.get(key);
+  if (hit && Date.now() < hit.until) return hit.value;
+  const entry = { value: fn(), until: Infinity };   // while it's running, everyone waits for this one
+  shared.set(key, entry);
+  entry.value.then(() => { entry.until = Date.now() + BOARD_CACHE_MS; }, () => { if (shared.get(key) === entry) shared.delete(key); });
+  return entry.value;
+}
+const forget = prefix => { for (const k of shared.keys()) if (k.startsWith(prefix)) shared.delete(k); };
+setInterval(() => { for (const [k, e] of shared) if (Date.now() > e.until) shared.delete(k); }, 60e3).unref();
+
+// ---------- errors ----------
+app.onError((e, c) => { console.error(c.req.method, c.req.path, e); return c.json({ error: 'Something went wrong on our side. Try again in a moment.' }, 500); });
+app.notFound(c => c.req.path.startsWith('/api/') ? c.json({ error: 'Not found' }, 404) : c.redirect('/'));
+app.get('/healthz', c => c.text('ok'));   // before anything that touches the database
+
 // ---------- security headers, CSRF origin check ----------
+const LOCAL_ORIGIN = /^http:\/\/localhost(:\d+)?$/;
+app.use('*', compress());
 app.use('*', async (c, next) => {
   if (c.req.method === 'POST') {
     const origin = c.req.header('origin');
-    if (origin && origin !== BASE_URL && !origin.startsWith('http://localhost')) return c.json({ error: 'Bad origin' }, 403);
+    if (origin && origin !== BASE_URL && (SECURE || !LOCAL_ORIGIN.test(origin))) return c.json({ error: 'Bad origin' }, 403);
   }
   await next();
   c.header('X-Frame-Options', 'DENY');
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'same-origin');
+  if (SECURE) c.header('Strict-Transport-Security', 'max-age=15552000');
+  if (c.req.path.startsWith('/api/') && !c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
 });
+const pages = staticFiles('./public');
+// Only the home page is counted as a visit, so every other file can be answered without the database.
+app.use('*', (c, next) => c.req.path === '/' ? next() : pages(c, next));
 
 // ---------- daily active users ----------
 // A signed-in player counts as active on each UTC day they use the site. One write per player per day:
@@ -302,8 +331,20 @@ app.post('/auth/logout', async c => {
 app.get('/api/me', async c => {
   const u = me(c), flags = c.get('flags');
   if (!u) return c.json({ user: null, flags });
-  const bests = (await q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
-    WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND daily_day IS NULL ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id])).rows;
+  // All of these are independent, so they run side by side: this is the first thing every page load waits for.
+  const [bests, ref, pt, ids, lb] = await Promise.all([
+    q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
+      WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND daily_day IS NULL ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id]).then(r => r.rows),
+    one(`SELECT
+      (SELECT COUNT(*)::int FROM users WHERE referred_by = $1) AS joined,
+      (SELECT COUNT(*)::int FROM users WHERE referred_by = $1 AND referral_rewarded) AS qualified,
+      (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'ok') AS bonus,
+      (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'held') AS held,
+      (SELECT username FROM users WHERE id = $2) AS invited_by`, [u.id, u.referred_by]),
+    one(`SELECT COALESCE(SUM(practice), 0)::int AS today FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [u.id]),
+    q('SELECT provider, created_at FROM identities WHERE user_id = $1', [u.id]).then(r => r.rows),
+    one(`SELECT 1 AS x FROM bonus_points WHERE user_id = $1 AND reason = 'link'`, [u.id]),
+  ]);
   const nextChange = u.username_changed_at ? new Date(new Date(u.username_changed_at).getTime() + USERNAME_COOLDOWN_MS) : null;
   let code = u.referral_code;
   if (!code) {
@@ -312,18 +353,9 @@ app.get('/api/me', async c => {
       if (c8.length === 8) code = (await one('UPDATE users SET referral_code = $2 WHERE id = $1 AND referral_code IS NULL RETURNING referral_code', [u.id, c8]).catch(() => null))?.referral_code;
     }
   }
-  const ref = await one(`SELECT
-      (SELECT COUNT(*)::int FROM users WHERE referred_by = $1) AS joined,
-      (SELECT COUNT(*)::int FROM users WHERE referred_by = $1 AND referral_rewarded) AS qualified,
-      (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'ok') AS bonus,
-      (SELECT COALESCE(SUM(amount), 0)::int FROM bonus_points WHERE user_id = $1 AND status = 'held') AS held,
-      (SELECT username FROM users WHERE id = $2) AS invited_by`, [u.id, u.referred_by]);
   const referral = { code, link: code ? `${BASE_URL}/?ref=${code}` : null, joined: ref.joined, qualified: ref.qualified, bonus: ref.bonus, held: ref.held,
     invitedBy: ref.invited_by, rewarded: u.referral_rewarded, ...REFERRAL };
-  const pt = await one(`SELECT COALESCE(SUM(practice), 0)::int AS today FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [u.id]);
-  const ids = (await q('SELECT provider, created_at FROM identities WHERE user_id = $1', [u.id])).rows;
   const identities = Object.entries(PROVIDERS).map(([key, p]) => ({ key, label: p.label, linked: ids.some(i => i.provider === key), available: providerOk(c, key) }));
-  const lb = await one(`SELECT 1 AS x FROM bonus_points WHERE user_id = $1 AND reason = 'link'`, [u.id]);
   const linkBonus = { amount: LINK_BONUS, earned: !!lb, on: !!flags.link_bonus };
   return c.json({ flags, bests, referral, practiceToday: pt.today, identities, linkBonus, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
@@ -431,12 +463,12 @@ const pointsStanding = userId => one(`${pointsCte()},
 
 app.get('/api/leaderboard/points', async c => {
   if (!flag(c, 'points')) return c.json({ error: 'The points leaderboard is switched off right now.' }, 403);
-  const rows = (await q(`${pointsCte()}
+  const rows = await share('points', async () => (await q(`${pointsCte()}
     SELECT ${NAME} AS name, u.is_admin AS admin, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
       COALESCE(pr.pts, 0) AS practice_points, COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
     FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
     WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0)
-    ORDER BY points DESC, quiz_points DESC LIMIT 50`)).rows;
+    ORDER BY points DESC, quiz_points DESC LIMIT 50`)).rows);
   return c.json(rows);
 });
 
@@ -463,7 +495,7 @@ app.get('/api/leaderboard/daily', async c => {
   if (!flag(c, 'leaderboards')) return c.json({ error: 'This leaderboard is switched off right now.' }, 403);
   const asked = c.req.query('day'), day = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') && asked <= today() ? asked : today();
   const limit = Math.min(50, Math.max(1, +c.req.query('limit') || 50));
-  const rows = (await q(`SELECT ${NAME} AS name, u.is_admin AS admin, r.score, r.duration_ms ${DAILY_BOARD} ORDER BY r.score DESC, r.duration_ms ASC LIMIT $2`, [day, limit])).rows;
+  const rows = await share(`daily:${day}:${limit}`, async () => (await q(`SELECT ${NAME} AS name, u.is_admin AS admin, r.score, r.duration_ms ${DAILY_BOARD} ORDER BY r.score DESC, r.duration_ms ASC LIMIT $2`, [day, limit])).rows);
   return c.json({ day, number: dailyNumber(day), rows });
 });
 
@@ -487,12 +519,12 @@ app.get('/api/leaderboard/:quiz', async c => {
   if (!flag(c, speed ? 'speedruns' : 'leaderboards')) return c.json({ error: 'This leaderboard is switched off right now.' }, 403);
   const diff = diffOf(c.req.query('difficulty')).id;
   const limit = Math.min(50, Math.max(1, +c.req.query('limit') || 50));
-  const rows = (await q(`
+  const rows = await share(`quiz:${quiz.id}:${diff}:${speed}:${limit}`, async () => (await q(`
     SELECT ${NAME} AS name, u.is_admin AS admin, b.score, b.duration_ms, b.points FROM (
       ${BEST_PER_USER} ${speed ? 'AND r.score = 100' : ''}
       ORDER BY r.user_id, ${speed ? 'r.duration_ms ASC' : 'r.score DESC, r.duration_ms ASC'}) b
     JOIN users u ON u.id = b.user_id
-    ORDER BY ${speed ? 'b.duration_ms ASC' : 'b.score DESC, b.duration_ms ASC'} LIMIT $3`, [quiz.id, diff, limit])).rows;
+    ORDER BY ${speed ? 'b.duration_ms ASC' : 'b.score DESC, b.duration_ms ASC'} LIMIT $3`, [quiz.id, diff, limit])).rows);
   return c.json(rows);
 });
 
@@ -505,7 +537,8 @@ function cantStart(c, u, flagKey) {
   if (!flag(c, flagKey)) return c.json({ error: 'This quiz is switched off right now.' }, 403);
 }
 const banned = (c, u) => u?.banned_at ? c.json({ error: 'Your account is banned from the quiz.' + (u.ban_reason ? ' Reason: ' + u.ban_reason : '') }, 403) : null;
-const tooMany = (c, u) => limited('start:' + (u ? 'u' + u.id : guestKey(c)), u ? 60 : 30, 3600e3)
+const guestLimited = c => { const ip = ipHash(ipOf(c)); return limited('start:' + guestKey(c), 30, 3600e3) || (!!ip && limited('start:ip' + ip, 1000, 3600e3)); };
+const tooMany = (c, u) => (u ? limited('start:u' + u.id, 60, 3600e3) : guestLimited(c))
   ? c.json({ error: 'That is a lot of runs. Take a breather and try again in a bit.' }, 429) : null;
 // A new run abandons the player's other active run, except a daily in progress, which can be resumed.
 const abandonActive = u => u && q(`UPDATE runs SET status = 'abandoned' WHERE user_id = $1 AND status = 'active' AND daily_day IS NULL`, [u.id]);
@@ -592,18 +625,31 @@ const BONUS_OK = `SELECT b.user_id, SUM(b.amount)::int AS pts FROM bonus_points 
   LEFT JOIN users o ON o.id = b.ref_user_id
   WHERE b.status = 'ok' AND (o.id IS NULL OR o.banned_at IS NULL) GROUP BY b.user_id`;
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// No transaction, and no database connection held between queries: with one, a burst of players
+// finishing together could take every connection and then all wait for another, freezing the site.
+// Instead each save only lands if the run hasn't changed since it was read (state.n counts saves).
+// Two answers at the same moment: one wins, and the other is worked out again from the new state.
+const saveRun = async (run, st, set, params) => {
+  const was = st.n || 0; st.n = was + 1;
+  const r = await q(`UPDATE runs SET state = $2${set} WHERE id = $1 AND status = 'active' AND COALESCE((state->>'n')::int, 0) = $3`, [run.id, st, was, ...params]);
+  return r.rowCount === 1;
+};
 app.post('/api/runs/:id/answer', async c => {
-  const body = await c.req.json().catch(() => ({}));
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-    const run = (await client.query('SELECT * FROM runs WHERE id = $1 FOR UPDATE', [c.req.param('id')])).rows[0];
+  const body = await c.req.json().catch(() => ({})) || {};
+  if (!UUID.test(c.req.param('id'))) return c.json({ error: 'Run not found' }, 404);
+  for (let attempt = 0; attempt < 5; attempt++) { const res = await answer(c, body); if (res) return res; }
+  return c.json({ error: 'Too many answers at once. Try that again.' }, 409);
+});
+// One go at answering. Returns nothing if another answer got in first.
+async function answer(c, body) {
+    const run = await one('SELECT * FROM runs WHERE id = $1', [c.req.param('id')]);
     const u = me(c);
-    if (!run || run.run_key !== body.key || (run.user_id && run.user_id !== u?.id)) { await client.query('ROLLBACK'); return c.json({ error: 'Run not found' }, 404); }
-    if (run.status !== 'active') { await client.query('ROLLBACK'); return c.json({ error: 'This run is over. Start a new one.' }, 409); }
+    if (!run || run.run_key !== body.key || (run.user_id && run.user_id !== u?.id)) return c.json({ error: 'Run not found' }, 404);
+    if (run.status !== 'active') return c.json({ error: 'This run is over. Start a new one.' }, 409);
     const st = run.state, now = Date.now();
     if (now - new Date(run.started_at) > RUN_TTL_MS) {
-      await client.query(`UPDATE runs SET status = 'abandoned' WHERE id = $1`, [run.id]); await client.query('COMMIT');
+      await q(`UPDATE runs SET status = 'abandoned' WHERE id = $1 AND status = 'active'`, [run.id]);
       return c.json({ error: 'This run timed out after an hour.' }, 409);
     }
     if (st.lastAt && now - st.lastAt < 80) st.spam = (st.spam || 0) + 1;
@@ -644,16 +690,16 @@ app.post('/api/runs/:id/answer', async c => {
       const points = run.user_id && !isDaily ? breakdown.total : 0;
       let practice = 0, practiceLeft = null;
       if (run.user_id && !isDaily) {
-        const t = (await client.query(`SELECT
+        const t = await one(`SELECT
             COUNT(*) FILTER (WHERE quiz_id = $2 AND score >= $3)::int AS repeats,
             COALESCE(SUM(practice), 0)::int AS earned
-          FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [run.user_id, run.quiz_id, PRACTICE.minScore])).rows[0];
+          FROM runs WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND finished_at >= date_trunc('day', now())`, [run.user_id, run.quiz_id, PRACTICE.minScore]);
         practice = practiceFor(points, score, t.repeats, t.earned);
         practiceLeft = PRACTICE.dailyCap - t.earned - practice;
       }
-      await client.query(`UPDATE runs SET state = $2, status = 'finished', finished_at = now(), duration_ms = $3, score = $4, points = $5,
-        flagged = $6, flag_reason = $7, points_v = $8, practice = $9 WHERE id = $1`, [run.id, st, duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION, practice]);
-      await client.query('COMMIT');
+      if (!await saveRun(run, st, `, status = 'finished', finished_at = now(), duration_ms = $4, score = $5, points = $6, flagged = $7, flag_reason = $8, points_v = $9, practice = $10`,
+        [duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION, practice])) return;
+      if (run.user_id) forget(isDaily ? 'daily:' : `quiz:${run.quiz_id}:${run.difficulty}:`);
       let pb = null, rank = null, referral = null, daily = null;
       if (run.user_id && !reasons.length) referral = await checkReferral(run.user_id, c.get('flags')).catch(e => { console.error('referral', e); return null; });
       if (isDaily) {
@@ -677,20 +723,14 @@ app.post('/api/runs/:id/answer', async c => {
         previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank, daily };
       return c.json(resp);
     }
-    await client.query('UPDATE runs SET state = $2 WHERE id = $1', [run.id, st]);
-    await client.query('COMMIT');
+    if (!await saveRun(run, st, '', [])) return;
     if (ok || resp.skipped) resp.question = publicQuestion(st);
     return c.json(resp);
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
-    console.error(e); return c.json({ error: 'Something went wrong' }, 500);
-  } finally { client.release(); }
-});
+}
 
 // ---------- admin ----------
-const audit = (c, action, targetUser, detail) =>
-  q('INSERT INTO admin_log (admin_id, admin_email, action, target_user_id, detail) VALUES ($1, $2, $3, $4, $5)',
-    [me(c).id, me(c).session_admin_email || null, action, targetUser, detail || null]);
+const audit = (c, action, targetUser, detail) => (forget(''), q('INSERT INTO admin_log (admin_id, admin_email, action, target_user_id, detail) VALUES ($1, $2, $3, $4, $5)',
+    [me(c).id, me(c).session_admin_email || null, action, targetUser, detail || null]));
 
 app.get('/api/admin/stats', async c => {
   const r = needAdmin(c); if (r) return r;
@@ -740,6 +780,7 @@ app.get('/api/admin/users', async c => {
 app.post('/api/admin/users/:id/:action', async c => {
   const r = needAdmin(c); if (r) return r;
   const id = +c.req.param('id'), action = c.req.param('action');
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) return c.json({ error: 'Player not found' }, 404);
   const { reason } = await c.req.json().catch(() => ({}));
   if (id === me(c).id && action !== 'unban') return c.json({ error: 'You cannot do that to yourself.' }, 400);
   if (action === 'ban') {
@@ -769,7 +810,7 @@ app.get('/api/admin/flagged', async c => {
 app.post('/api/admin/runs/:id/:action', async c => {
   const r = needAdmin(c); if (r) return r;
   const id = c.req.param('id'), action = c.req.param('action');
-  const run = await one('SELECT user_id FROM runs WHERE id = $1', [id]);
+  const run = UUID.test(id) && await one('SELECT user_id FROM runs WHERE id = $1', [id]);
   if (!run) return c.json({ error: 'Run not found' }, 404);
   if (action === 'approve') await q('UPDATE runs SET flagged = false, reviewed = true WHERE id = $1', [id]);
   else if (action === 'remove') await q(`UPDATE runs SET status = 'removed', reviewed = true WHERE id = $1`, [id]);
@@ -807,7 +848,7 @@ app.post('/api/admin/bonus/:id/:action', async c => {
   const r = needAdmin(c); if (r) return r;
   const action = c.req.param('action');
   if (!['approve', 'revoke'].includes(action)) return c.json({ error: 'Unknown action' }, 400);
-  const b = await one('SELECT id, user_id, ref_user_id, reason FROM bonus_points WHERE id = $1', [c.req.param('id')]);
+  const b = /^\d{1,15}$/.test(c.req.param('id')) && await one('SELECT id, user_id, ref_user_id, reason FROM bonus_points WHERE id = $1', [c.req.param('id')]);
   if (!b) return c.json({ error: 'Not found' }, 404);
   // A referral pays both people, so approve or revoke the pair together.
   await q(`UPDATE bonus_points SET status = $3 WHERE (id = $1) OR (user_id = $2 AND ref_user_id = $4 AND reason IN ('referral', 'welcome'))
@@ -1116,13 +1157,13 @@ app.get('/api/history', c => {
   return c.json(HISTORY);
 });
 
-app.get('/healthz', c => c.text('ok'));
-app.get('/admin', serveStatic({ path: './public/admin.html' }));
-app.get('/privacy', serveStatic({ path: './public/privacy.html' }));
-app.use('/*', serveStatic({ root: './public' }));
+app.get('/', pages);
 
 // Abandon stale runs now and then so they never sit open.
-setInterval(() => q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active' AND started_at < now() - interval '1 hour'`).catch(() => {}), 600e3).unref();
+setInterval(() => {
+  q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active' AND started_at < now() - interval '1 hour'`).catch(() => {});
+  q('DELETE FROM sessions WHERE expires_at < now()').catch(() => {});
+}, 600e3).unref();
 
 // The database can be briefly unreachable while it restarts. Wait for it instead of crashing,
 // backing off up to 10s between tries, and give up after DB_WAIT_SECONDS (default 120) so a
@@ -1164,4 +1205,12 @@ await q(SCHEMA);
 slackTick().catch(e => console.error('slack tick failed:', e.message));
 setInterval(() => slackTick().catch(e => console.error('slack tick failed:', e.message)), 60e3).unref();
 const port = +(env.PORT || 3000);
-serve({ fetch: app.fetch, port }, () => console.log(`pride quiz v${VERSION.version} (${VERSION.short}) on :${port}`));
+const server = serve({ fetch: app.fetch, port }, () => console.log(`pride quiz v${VERSION.version} (${VERSION.short}) on :${port}`));
+// On a deploy, finish the requests already in progress before going, so nobody's answer is lost.
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => {
+  if (stopping) return; stopping = true;
+  setTimeout(() => process.exit(0), 8000).unref();
+  server.close(() => db.end().finally(() => process.exit(0)));
+  server.closeIdleConnections?.();
+});

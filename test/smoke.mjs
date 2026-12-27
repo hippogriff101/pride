@@ -61,7 +61,7 @@ const adminPosts = kind => posts.filter(p => p.channel === ADMIN_CHANNEL && p.te
 
 function boot(extra = {}) {
   const proc = spawn(process.execPath, ['src/server.js'], {
-    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, ...extra }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, BOARD_CACHE_MS: '0', ...extra }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
   proc.stdout.on('data', d => { log += d; });
@@ -149,6 +149,34 @@ check('guest plays a full run', async () => {
   assert.equal(last.json.result.points, 0, 'guests never earn points');
   const again = await api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, skip: true } });
   assert.equal(again.status, 409, 'a finished run takes no more answers');
+});
+check('answers sent at the same moment are each counted once', async () => {
+  const { runId, key, total } = (await api('/api/runs', { method: 'POST', body: { quizId: 'type-all', difficulty: 'easy' } })).json;
+  const all = await Promise.all(Array.from({ length: 4 }, () => api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, skip: true } })));
+  assert.ok(total > 4); assert.deepEqual(all.map(r => r.status), [200, 200, 200, 200]);
+  assert.deepEqual(all.map(r => r.json.index).sort(), [1, 2, 3, 4], 'none lost, none counted twice');
+});
+check('many players finishing together do not freeze the server', async () => {
+  // More than the pool has connections. Each used to hold one while waiting for another.
+  await withDb(async db => {
+    const tag = 'fz' + Date.now().toString(36), players = [];
+    for (let i = 0; i < 40; i++) players.push(await signedIn(db, tag + '_' + i, false));
+    const runs = await Promise.all(players.map(async p => ({ as: p.as, ...(await api('/api/runs', { method: 'POST', body: { quizId: 'type-all', difficulty: 'easy' }, as: p.as })).json })));
+    const skip = r => api(`/api/runs/${r.runId}/answer`, { method: 'POST', body: { key: r.key, skip: true }, as: r.as });
+    for (let i = 0; i < runs[0].total - 1; i++) await Promise.all(runs.map(skip));
+    const last = await Promise.race([Promise.all(runs.map(skip)), new Promise((_, no) => setTimeout(() => no(new Error('no answer in 8s')), 8000))]);
+    assert.ok(last.every(r => r.json.done && r.json.result.score === 0), 'everyone got a result');
+  });
+});
+check('bad ids and unknown paths are 404s, not server errors', async () => {
+  assert.equal((await api('/api/runs/nonsense/answer', { method: 'POST', body: { key: 'x' } })).status, 404);
+  const r = await api('/api/nothing-here'); assert.equal(r.status, 404); assert.ok(r.json.error);
+});
+check('pages are compressed and cost nothing to revisit', async () => {
+  const r = await fetch(BASE + '/', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(r.headers.get('content-encoding'), 'br'); assert.match(await r.text(), /<title>/);
+  const again = await fetch(BASE + '/', { headers: { 'if-none-match': r.headers.get('etag') } });
+  assert.equal(again.status, 304);
 });
 check('daily challenge info', async () => {
   const r = await api('/api/daily'); assert.equal(r.status, 200);
