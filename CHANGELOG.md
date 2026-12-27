@@ -2,6 +2,22 @@
 
 What changed in each release of the Pride flag quiz. Players first, then admins and developers. Versions follow the rules in `AGENTS.md` → Releasing: feature releases bump the minor number, fix releases the patch.
 
+## 2.1.0
+
+**Players**
+- **Tell us what you think of Version 2.** A new feedback form takes about a minute: rate it, say which new features you like, and tell us what to fix or add next. You don't need an account.
+- Find it from the banner on the home page, the card after a quiz, or **Give feedback** at the bottom of any page. Press **No thanks** and that banner or card won't come back on that device.
+- If you're signed in, you can go back and change your answers.
+
+**Admins**
+- The dashboard has a **Version 2 feedback** section: the average rating, how each new feature did, and every comment, which you can filter, mark as done or delete.
+- Two new flags, both **on** when this deploys: `feedback` (the form) and `feedback_prompts` (the banner and card). Set `feedback_prompts` to off or admins first if you don't want players asked yet.
+- There are no new variables.
+
+**Developers**
+- New endpoints: `GET /api/feedback`, `POST /api/feedback`, `GET /api/admin/feedback` and `POST /api/admin/feedback/:id/done|reopen|delete`. The survey is defined in `src/feedback.js`.
+- Schema (add-only): new table `feedback`. `POINTS_VERSION` is unchanged.
+
 ## 2.0.0
 
 The biggest update so far: more reasons to come back, and a quiz that keeps working when a crowd turns up.
