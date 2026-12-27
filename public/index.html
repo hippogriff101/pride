@@ -136,6 +136,7 @@ body.locked{overflow:hidden}
   .egrid{font-size:clamp(15px,4.8vw,22px);letter-spacing:1px;line-height:1.2;white-space:nowrap}
   </style>
   <section id="v-home" hidden>
+    <div id="fbBanner"></div>
     <div class="hero">
       <div><h1>Pick a quiz</h1><p class="muted">Get flags right first time for a higher score, and finish fast for a speed bonus. Your best run on each quiz counts towards the points leaderboard. Free, no ads, no account needed.</p></div>
       <div class="diffbox"><div class="seg" id="homeDiff" role="group" aria-label="Difficulty"></div><small id="homeDiffBlurb"></small></div>
@@ -437,6 +438,37 @@ body.locked{overflow:hidden}
     </details>
   </section>
 
+  <!-- FEEDBACK -->
+  <style>
+  .fbask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px;padding:12px 16px;border-radius:14px;background:var(--soft)}
+  .fbask p{flex:1 1 220px;margin:0;color:var(--ink)}
+  .sheet .fbask{margin:18px 0 0}
+  .fb{max-width:680px}
+  .fb fieldset{border:0;margin:0 0 26px;padding:0}
+  .fb legend,.fb .q{display:block;padding:0;margin:0 0 8px;font-size:18px;font-weight:700;line-height:1.3}
+  .fb label{position:relative}
+  .fb input[type=radio]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+  .rate{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .rate span{height:100%;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 2px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-size:13px;font-weight:500;text-align:center}
+  .rate i{font-style:normal;font-size:clamp(24px,7vw,32px);line-height:1.2}
+  .rate input:checked+span{border-color:var(--acc);background:var(--soft)}
+  .frow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;padding:10px 0;border-top:1px solid var(--line)}
+  .frow:first-of-type{border-top:0}
+  .frow>span{flex:1 1 210px;font-weight:500}
+  .frow>div{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+  .frow label span{display:flex;align-items:center;min-height:38px;padding:0 11px;border-radius:9px;font-size:14px;font-weight:500;color:var(--mute);white-space:nowrap}
+  @media(max-width:370px){.frow label span{padding:0 7px;font-size:13px}}
+  .frow input:checked+span{background:var(--ink);color:var(--bg)}
+  .fb input:focus-visible+span,.fb textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+  .fb textarea{display:block;width:100%;min-height:104px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:inherit;font:inherit;resize:vertical}
+  .fb .field{margin:0 0 22px}
+  </style>
+  <section id="v-feedback" hidden>
+    <h1>How's Version 2?</h1>
+    <p class="muted" style="max-width:60ch">It takes about a minute, and only the first question is required. Your answers decide what gets fixed and built next.</p>
+    <div id="fbOut" class="panel fb"></div>
+  </section>
+
   <!-- WELCOME: pick a username -->
   <section id="v-welcome" hidden>
     <form class="panel" id="wForm" style="max-width:560px;margin:24px auto">
@@ -472,7 +504,7 @@ body.locked{overflow:hidden}
   <div class="cols">
     <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
     <div><b>Play</b><ul><li><a href="/#home">Quizzes</a></li><li><a href="/#boards">Leaderboards</a></li><li><a href="/#flags" data-guide-link>Flag guide</a></li><li><a href="/#history" data-history-link>Queer history</a></li><li><a href="/#me" data-me-link>My scores</a></li><li><a href="/admin" data-admin-link hidden>Admin</a></li></ul></div>
-    <div><b>About</b><ul><li><a href="/privacy">Privacy</a></li><li><a href="https://github.com/hippogriff101/pride">Source on GitHub</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
+    <div><b>About</b><ul><li><a href="/#feedback" data-feedback-link>Give feedback</a></li><li><a href="/privacy">Privacy</a></li><li><a href="https://github.com/hippogriff101/pride">Source on GitHub</a></li><li><a href="mailto:pride@yershon.dev">pride@yershon.dev</a></li><li><a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin">freddieyershon.co.uk</a></li></ul></div>
   </div>
   <div class="meta"><span>© <span data-year>2026</span> Freddie · Made for the Hack Club community</span><span id="ver">Version <code>…</code></span></div>
 </div></footer>
@@ -538,6 +570,7 @@ async function loadMe(got) {
   document.querySelectorAll('[data-admin-link]').forEach(a => a.hidden = !ME?.admin);
   document.querySelectorAll('[data-guide-link]').forEach(a => a.parentElement.hidden = !FLAGS.flag_guide);
   document.querySelectorAll('[data-history-link]').forEach(a => a.parentElement.hidden = !FLAGS.history);
+  document.querySelectorAll('[data-feedback-link]').forEach(a => a.parentElement.hidden = !FLAGS.feedback);
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
   document.querySelectorAll('footer a[href^="#boards"]').forEach(a => { a.parentElement.hidden = $('navBoards').hidden; });
   const notes = [];
@@ -614,6 +647,7 @@ function renderHome() {
   $('homeDiffBlurb').textContent = diffBlurb(DIFF);
   const groups = [['Find the flag', q => q.mode === 'find'], ['Name the flag', q => q.mode === 'name' && !q.count], ['Challenges', q => q.mode === 'type' || q.mode === 'colour' || q.count]];
   renderDailyCard(); renderWeekCard(); renderTrickyCard();
+  $('fbBanner').innerHTML = fbAsk('home');
   $('groups').innerHTML = groups.map(([t, fn]) => {
     const qs = QUIZZES.filter(fn); if (!qs.length) return '';
     return `<h2>${t}</h2><div class="grid">${qs.map(q => {
@@ -997,7 +1031,7 @@ function finish(res) {
   const up = res.difficulty === 'easy' ? 'medium' : res.difficulty === 'medium' ? 'hard' : null;
   const harder = res.scored && res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
   $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2>${res.scored ? `<div style="margin-top:6px">${diffPill(res.difficulty)}</div>` : ''}<div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}${missedHtml(res)}
-    <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards && res.scored ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
+    <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards && res.scored ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>${fbAsk('run')}`;
   openOv('ov'); $('again').focus();
   $('again').onclick = () => { history.replaceState(null, '', `#play/${q.id}/${res.difficulty}`); startRun(q.id, res.difficulty); };
   leaveLinks();
@@ -1008,7 +1042,7 @@ function finishDaily(res) {
   const d = res.daily, r = { ...res, grid: d.grid, maxTries: d.maxTries, rank: d.rank };
   if (res.guest) store.set('pfq-daily-' + d.day, JSON.stringify({ firstTry: r.firstTry, total: r.total, durationMs: r.durationMs, grid: d.grid, maxTries: d.maxTries }));
   $('sheet').innerHTML = `<h2 id="rTitle">Daily challenge #${d.number}</h2>${dailyResultHtml(r, d.number, d.streak || 0, res.guest)}${missedHtml(res)}
-    <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>`;
+    <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>${fbAsk('run')}`;
   openOv('ov'); $('sheet').querySelector('[data-copy]').focus();
   leaveLinks();
   loadMe().then(() => { if (!$('v-home').hidden) renderHome(); }).catch(() => {}); newBadges();
@@ -1325,10 +1359,66 @@ async function showHistory() {
   renderHistory();
 }
 
-const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily', 'flags', 'history'];
+// ---------- FEEDBACK ----------
+// Players are asked in two places, on Home and after a quiz. Each can be dismissed for good on this
+// device, and sending feedback stops both.
+const FB = 'pfq-feedback-v2', FACES = [['😞', 'Bad'], ['🙁', 'Not great'], ['😐', 'OK'], ['🙂', 'Good'], ['😍', 'Love it']];
+const fbSent = () => !!ME?.feedbackSent || !!store.get(FB);
+const fbAsk = where => !FLAGS.feedback_prompts || ME?.banned || fbSent() || store.get(FB + '-' + where) ? ''
+  : `<div class="fbask" data-fb-ask="${where}"><p><b>${where === 'home' ? 'Version 2 is here.' : 'Enjoying Version 2?'}</b> ${where === 'home' ? 'Tell us what you think of it.' : 'Tell us what to fix or add next.'}</p><a class="btn" href="#feedback">Give feedback</a><button type="button" class="btn ghost" data-fb-no>No thanks</button></div>`;
+document.addEventListener('click', e => {
+  const box = e.target.closest('[data-fb-no]')?.closest('[data-fb-ask]'); if (!box) return;
+  store.set(FB + '-' + box.dataset.fbAsk, '1');
+  box.remove();
+  if ($('ov').classList.contains('on')) $('sheet').querySelector('button,a[href]')?.focus();   // the button that had focus has gone
+});
+let SURVEY = null, fbOpen = false;   // fbOpen: a form is showing, perhaps half filled in, so coming back keeps it
+async function renderFeedback() {
+  if (fbOpen) return;
+  if (!SURVEY) {
+    $('fbOut').innerHTML = '<p class="muted" style="margin:0">Loading…</p>';
+    try { SURVEY = await api('/api/feedback'); }
+    catch (e) { $('fbOut').innerHTML = `<p class="notice bad" style="margin:0">${esc(e.message)}</p>`; return; }
+  }
+  if (fbSent()) fbThanks(); else fbForm();
+}
+function fbThanks(focus) {
+  fbOpen = false;
+  $('fbOut').innerHTML = `<h2 style="margin:0 0 6px" tabindex="-1">Thank you! 💖</h2><p class="muted" style="margin:0 0 16px">We've got your feedback, and we read every comment.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px"><a class="btn pri" href="#home">Back to the quizzes</a><button type="button" class="btn" id="fbAgain">${ME?.feedbackSent ? 'Change my answers' : 'Send more feedback'}</button></div>`;
+  $('fbAgain').onclick = () => { fbForm(); $('fbOut').querySelector('input').focus(); };
+  if (focus) $('fbOut').querySelector('h2').focus();
+}
+function fbForm() {
+  fbOpen = true;
+  const was = (ME && SURVEY.mine) || { features: {} };
+  const words = (name, label, text) => `<div class="field"><label class="q" for="fb-${name}">${label}</label><textarea id="fb-${name}" name="${name}" maxlength="${SURVEY.maxText}">${esc(text)}</textarea></div>`;
+  $('fbOut').innerHTML = `<form id="fbForm">
+    <fieldset><legend>How do you like Version 2?</legend><div class="rate">${FACES.map(([face, label], i) => `<label><input type="radio" name="rating" value="${i + 1}" required ${was.rating === i + 1 ? 'checked' : ''}><span><i aria-hidden="true">${face}</i>${label}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>What do you think of the new features?</legend>${SURVEY.features.map(f => `<div class="frow" role="radiogroup" aria-labelledby="fb-${esc(f.key)}"><span id="fb-${esc(f.key)}">${esc(f.label)}</span><div>${SURVEY.opinions.map(o => `<label><input type="radio" name="f-${esc(f.key)}" value="${esc(o.key)}" ${was.features[f.key] === o.key ? 'checked' : ''}><span>${esc(o.label)}</span></label>`).join('')}</div></div>`).join('')}</fieldset>
+    ${words('fix', 'Is anything broken, confusing or annoying?', was.fix)}
+    ${words('next', 'What should we add next?', was.next)}
+    <button class="btn pri big">Send feedback</button>
+    <p class="ucheck no" id="fbMsg" role="alert"></p>
+    <p class="muted" style="margin:0;font-size:14px">${ME ? "Only the quiz's admins see this, with your username next to it." : "Only the quiz's admins see this. It's anonymous, so leave your email in a comment if you'd like a reply."} <a href="/privacy">Privacy</a></p></form>`;
+  $('fbForm').onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, data = new FormData(form), send = form.querySelector('.btn.pri'), features = {};
+    for (const f of SURVEY.features) if (data.get('f-' + f.key)) features[f.key] = data.get('f-' + f.key);
+    const mine = { rating: +data.get('rating'), features, fix: data.get('fix'), next: data.get('next') };
+    send.disabled = true; $('fbMsg').textContent = '';
+    try { await api('/api/feedback', mine); }
+    catch (err) { send.disabled = false; $('fbMsg').textContent = err.message; return; }
+    store.set(FB, '1');
+    if (ME) { ME.feedbackSent = true; SURVEY.mine = mine; }
+    fbThanks(!$('v-feedback').hidden);
+  };
+}
+
+const VIEWS = ['home', 'quiz', 'play', 'boards', 'me', 'welcome', 'daily', 'flags', 'history', 'feedback'];
 function route() {
   let [v, a, b] = (location.hash.slice(1) || 'home').split('/');
-  if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide) || (v === 'history' && !FLAGS.history)) v = 'home';
+  if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide) || (v === 'history' && !FLAGS.history) || (v === 'feedback' && !FLAGS.feedback)) v = 'home';
   if (ME && !ME.username && v !== 'boards') v = 'welcome';
   if (v === 'welcome' && (!ME || ME.username)) v = 'home';
   closeOv('signOv');
@@ -1349,6 +1439,7 @@ function route() {
   if (v === 'daily') renderDaily();
   if (v === 'flags') renderGuide(a);
   if (v === 'history') showHistory();
+  if (v === 'feedback') renderFeedback();
   if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }
