@@ -29,7 +29,7 @@ async function player(name) {
 }
 
 const SIZES = { small: [320, 568], phone: [390, 844], landscape: [844, 390], desktop: [1280, 800] };
-const PAGES = ['#home', '#daily', '#quiz/name-all', '#flags', '#flags/lesbian', '#history', '#boards', '#boards/name-all/medium', '#me'];
+const PAGES = ['#home', '#daily', '#quiz/name-all', '#flags', '#flags/lesbian', '#history', '#boards', '#boards/week', '#boards/name-all/medium', '#me'];
 let failed = 0, ran = 0;
 
 async function run(engine) {

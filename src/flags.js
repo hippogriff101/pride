@@ -18,6 +18,7 @@ export const FLAG_DEFS = [
   { key: 'leaderboards', def: 'on', states: ROLLOUT, group: 'Leaderboards', label: 'Quiz leaderboards', desc: 'Best scores for each quiz.' },
   { key: 'speedruns', def: 'on', states: ROLLOUT, requires: ['leaderboards'], group: 'Leaderboards', label: 'Speedrun rankings', desc: '100%-only runs ranked by time.' },
   { key: 'points', def: 'on', states: ROLLOUT, group: 'Leaderboards', label: 'Points leaderboard', desc: 'The overall points table.' },
+  { key: 'weekly_board', def: 'on', states: ROLLOUT, requires: ['points'], group: 'Leaderboards', label: 'Weekly leaderboard', desc: 'Points earned since Monday, starting fresh each week, with last week\'s top three.' },
   { key: 'quiz_find', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Find the flag', desc: 'All four find-the-flag quizzes.' },
   { key: 'quiz_name', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Name the flag', desc: 'All four name-the-flag quizzes.' },
   { key: 'quiz_type', def: 'on', states: ROLLOUT, group: 'Quizzes', label: 'Type the name', desc: '' },

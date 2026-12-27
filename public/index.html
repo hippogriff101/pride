@@ -65,7 +65,7 @@ nav.main a.on{background:var(--soft);color:var(--ink)}
   .wideonly{display:none}th,td{padding:10px}}
 /* While playing, the flags get the room: no menu or notices on small screens. */
 @media(max-width:640px),(max-height:520px){body.playing header,body.playing #banner,body.playing .envbar{display:none}}
-@media(max-width:370px){.seg button{padding:0 11px}.who .chip{max-width:150px}}
+@media(max-width:370px){th,td{padding:9px 7px}td{overflow-wrap:anywhere}.seg button{padding:0 11px}.who .chip{max-width:150px}}
 @media(hover:none){#qEnter,.opts kbd{display:none!important}}
 main{padding-bottom:64px;min-height:70vh}
 body.locked{overflow:hidden}
@@ -111,6 +111,7 @@ body.locked{overflow:hidden}
   .qc .best{font-weight:500;color:var(--acc)}
   .qc.off{opacity:.5;pointer-events:none}
   .dcard{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:18px 0 4px;padding:16px 18px;border-radius:16px;border:1px solid var(--line);background:var(--card);text-decoration:none;color:var(--ink);position:relative;overflow:hidden}
+  .wcard{margin-top:12px}.wcard::before{background:var(--acc)!important}
   .dcard::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:linear-gradient(#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
   .dcard .t{flex:1 1 260px;padding-left:6px}.dcard .t b{display:block;font-size:18px}.dcard .t span{color:var(--mute);font-size:14px}
   .dcard:hover{box-shadow:0 10px 24px -16px #0007}
@@ -122,6 +123,7 @@ body.locked{overflow:hidden}
       <div class="diffbox"><div class="seg" id="homeDiff" role="group" aria-label="Difficulty"></div><small id="homeDiffBlurb"></small></div>
     </div>
     <div id="dailyCard"></div>
+    <div id="weekCard"></div>
     <div id="groups"></div>
   </section>
 
@@ -335,7 +337,8 @@ body.locked{overflow:hidden}
   <section id="v-boards" hidden>
     <h1>Leaderboards</h1>
     <div class="seg" id="bTab" role="group" aria-label="Leaderboard type" style="margin-bottom:12px">
-      <button data-t="points" aria-pressed="true" id="bTabPoints">Points</button>
+      <button data-t="week" aria-pressed="false" id="bTabWeek">This week</button>
+      <button data-t="points" aria-pressed="true" id="bTabPoints">All time</button>
       <button data-t="quiz" aria-pressed="false">By quiz</button>
     </div>
     <div class="tools" id="bTools">
@@ -565,7 +568,7 @@ function renderHome() {
   diffSeg($('homeDiff'), DIFF, id => { setDiff(id); renderHome(); });
   $('homeDiffBlurb').textContent = diffBlurb(DIFF);
   const groups = [['Find the flag', q => q.mode === 'find'], ['Name the flag', q => q.mode === 'name' && !q.count], ['Challenges', q => q.mode === 'type' || q.mode === 'colour' || q.count]];
-  renderDailyCard();
+  renderDailyCard(); renderWeekCard();
   $('groups').innerHTML = groups.map(([t, fn]) => {
     const qs = QUIZZES.filter(fn); if (!qs.length) return '';
     return `<h2>${t}</h2><div class="grid">${qs.map(q => {
@@ -895,15 +898,31 @@ function finishDaily(res) {
 }
 
 // ---------- BOARDS ----------
-let bTab = 'points', bKind = 'best', bDiff = null, bAsk = 0;
+let bTab = 'week', bKind = 'best', bDiff = null, bAsk = 0;
 // A player's name on a leaderboard, with a small tag for quiz admins.
 const playerName = r => esc(r.name) + (r.admin ? ' <span class="atag" title="Quiz admin">admin</span>' : '');
 const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
+const leftOf = iso => { const h = Math.max(0, (Date.parse(iso) - Date.now()) / 36e5); return h >= 48 ? `${Math.floor(h / 24)} days` : h >= 1 ? `${Math.floor(h)} hour${h >= 2 ? 's' : ''}` : 'under an hour'; };
+const pts = n => `${n.toLocaleString()} point${n === 1 ? '' : 's'}`;
+async function renderWeekCard() {
+  const el = $('weekCard');
+  if (!FLAGS.weekly_board) { el.innerHTML = ''; return; }
+  let w; try { w = await api('/api/leaderboard/week'); } catch { return; }
+  const y = w.you, top = w.rows[0];
+  const line = y ? (y.ahead ? `${pts(y.points)}. ${y.ahead.gap ? `${pts(y.ahead.gap)} behind` : 'Level with'} ${y.ahead.name}.` : `You're in the lead with ${pts(y.points)}!`)
+    : top ? `${top.name} leads with ${pts(top.points)}. ${ME ? 'Finish any quiz to join in.' : 'Sign in and finish a quiz to join in.'}` : 'Nobody has scored yet this week. The top spot is yours to take.';
+  el.innerHTML = `<a class="dcard wcard" href="#boards/week"><span class="t"><b>This week's race${y ? `: you're #${y.rank}` : ''}</b><span>${esc(line)} Starts fresh in ${leftOf(w.endsAt)}.</span></span><span class="btn">See the board →</span></a>`;
+}
+// Where the player stands when they're too far down to be in the table.
+const youRow = (rows, y) => ME && y?.rank && !rows.some(r => r.name === ME.username) ? `<p class="notice" style="margin-top:12px">You're <b>#${y.rank}</b> with <b>${pts(y.points)}</b>.</p>` : '';
 async function renderBoards(quizId, diff) {
+  if (quizId === 'week' || (!quizId && bTab === 'week')) { bTab = 'week'; quizId = null; }
+  if (bTab === 'week' && !FLAGS.weekly_board) bTab = 'points';
+  $('bTabWeek').hidden = !FLAGS.weekly_board;
   if (quizId && !QUIZZES.some(q => q.id === quizId)) quizId = QUIZZES[0].id;
   if (diff && !DIFFS.some(d => d.id === diff)) diff = null;
   if (quizId) bTab = 'quiz';
-  if (!FLAGS.points) bTab = 'quiz';
+  if (!FLAGS.points && bTab === 'points') bTab = 'quiz';
   $('bTabPoints').disabled = !FLAGS.points;
   [...$('bTab').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.t === bTab));
   $('bTools').hidden = bTab !== 'quiz';
@@ -917,9 +936,16 @@ async function renderBoards(quizId, diff) {
   $('bOut').innerHTML = '<p class="muted">Loading…</p>';
   const ask = ++bAsk;
   try {
-    if (bTab === 'points') {
+    if (bTab === 'week') {
+      const w = await api('/api/leaderboard/week'); if (ask !== bAsk) return;
+      $('bOut').innerHTML = `<p class="muted" style="margin-top:0">Points earned since Monday. Everyone starts from zero again in ${leftOf(w.endsAt)}.</p>`
+        + (w.rows.length ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Points</th></tr></thead><tbody>${w.rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${['🥇', '🥈', '🥉'][k] || k + 1}</td><td>${playerName(r)}</td><td class="n">${r.quizzes}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nobody has scored yet this week. Be the first!</div>')
+        + youRow(w.rows, w.you)
+        + (w.last.length ? `<h2>Last week's top three</h2><p style="margin:0">${w.last.map((r, k) => `${['🥇', '🥈', '🥉'][k]} <b>${esc(r.name)}</b> <span class="muted">${pts(r.points)}</span>`).join(' &nbsp; ')}</p>` : '');
+    } else if (bTab === 'points') {
+      const st = ME?.username ? await api('/api/me/standing').catch(() => null) : null;
       const rows = await api('/api/leaderboard/points'); if (ask !== bAsk) return;
-      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n wideonly">Quizzes</th><th class="n wideonly">Best runs</th><th class="n wideonly">Practice</th><th class="n wideonly">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n wideonly">${r.quizzes}</td><td class="n wideonly">${r.quiz_points.toLocaleString()}</td><td class="n wideonly">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n wideonly">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
+      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n wideonly">Quizzes</th><th class="n wideonly">Best runs</th><th class="n wideonly">Practice</th><th class="n wideonly">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n wideonly">${r.quizzes}</td><td class="n wideonly">${r.quiz_points.toLocaleString()}</td><td class="n wideonly">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n wideonly">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>${youRow(rows, st)}
         <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">How points work</summary><ul class="muted">
           <li>Your best run on each quiz counts in full. Replaying can't raise it beyond that quiz's maximum, which is shown on every quiz.</li>
           <li>Practice bonus: every run at 80%+ adds 15% of its points, a bit less each time you repeat the same quiz that day, up to 25 a day.</li>
@@ -934,7 +960,7 @@ async function renderBoards(quizId, diff) {
     }
   } catch (e) { if (ask === bAsk) $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
-$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { location.hash = '#boards'; renderBoards(); } };
+$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { const to = bTab === 'week' ? '#boards/week' : '#boards'; if (location.hash === to) renderBoards(); else location.hash = to; } };
 $('bQuiz').onchange = () => { location.hash = `#boards/${$('bQuiz').value}/${bDiff || DIFF}`; };
 $('bKind').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bKind = b.dataset.k; renderBoards($('bQuiz').value, bDiff); };
 

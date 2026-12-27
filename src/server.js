@@ -477,6 +477,27 @@ app.get('/api/leaderboard/points', async c => {
   return c.json(rows);
 });
 
+// Points earned in one week, Monday to Sunday UTC: the best run on each quiz that week, plus practice.
+// `back` is how many weeks ago. Everyone who scored is in the list, so a player's own place is always known.
+const weekBoard = back => share('week:' + back, async () => (await q(`
+  WITH span AS (SELECT (date_trunc('week', now() AT TIME ZONE 'UTC') - $1::int * interval '7 days') AT TIME ZONE 'UTC' AS a),
+    r AS (SELECT r.user_id, r.quiz_id, r.points, r.practice, r.finished_at FROM runs r, span WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL
+      AND r.finished_at >= span.a AND r.finished_at < span.a + interval '7 days'),
+    best AS (SELECT user_id, quiz_id, MAX(points) AS points FROM r GROUP BY user_id, quiz_id),
+    totals AS (SELECT user_id, SUM(points)::int AS points, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
+    extra AS (SELECT user_id, SUM(practice)::int AS practice, MAX(finished_at) AS last FROM r GROUP BY user_id)
+  SELECT u.id, u.username AS name, u.is_admin AS admin, t.points + e.practice AS points, t.quizzes
+  FROM totals t JOIN extra e USING (user_id) JOIN users u ON u.id = t.user_id
+  WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND t.points + e.practice > 0 ORDER BY points DESC, e.last ASC`, [back])).rows);
+app.get('/api/leaderboard/week', async c => {
+  if (!flag(c, 'weekly_board')) return c.json({ error: 'The weekly leaderboard is switched off right now.' }, 403);
+  const [now, before] = await Promise.all([weekBoard(0), weekBoard(1)]), u = me(c), at = u ? now.findIndex(r => r.id === u.id) : -1;
+  const show = ({ name, admin, points, quizzes }) => ({ name, admin, points, quizzes }), t = Date.parse(today() + 'T00:00:00Z');
+  return c.json({ endsAt: new Date(t + (7 - (new Date(t).getUTCDay() + 6) % 7) * 864e5).toISOString(), players: now.length, rows: now.slice(0, 50).map(show), last: before.slice(0, 3).map(show),
+    you: at < 0 ? null : { rank: at + 1, points: now[at].points, quizzes: now[at].quizzes, ahead: at ? { name: now[at - 1].name, gap: now[at - 1].points - now[at].points } : null } });
+});
+app.get('/api/me/standing', async c => { const r = needUser(c); if (r) return r; return c.json(flag(c, 'points') ? await pointsStanding(me(c).id) || {} : {}); });
+
 // ---------- daily challenge ----------
 const DAY_MS = 86400e3;
 const dayMs = d => Date.parse(d + 'T00:00:00Z');
