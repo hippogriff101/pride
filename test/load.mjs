@@ -37,7 +37,8 @@ async function player(n) {
   await new Promise(r => setTimeout(r, Math.random() * 3000));   // everyone arrives within three seconds
   const sid = `sid_${tag}_${n}`;
   await hit('page', '/', sid);
-  await Promise.all([hit('me', '/api/me', sid), hit('quizzes', '/api/quizzes', sid), hit('daily', '/api/daily', sid)]);
+  await hit('boot', '/api/boot', sid);
+  await Promise.all([hit('week board', '/api/leaderboard/week', sid), hit('mastery', '/api/me/flags', sid)]);
   const run = await hit('start', '/api/runs', sid, { quizId: 'sprint-10' });
   for (let q = run?.question; q;) {
     if (THINK) await new Promise(r => setTimeout(r, THINK * (0.5 + Math.random())));
@@ -47,6 +48,7 @@ async function player(n) {
     if (r.done) { finished++; break; }
     q = r.question;
   }
+  await Promise.all([hit('badges', '/api/me/badges', sid), hit('me', '/api/me', sid), hit('daily', '/api/daily', sid)]);
   await hit('points board', '/api/leaderboard/points', sid);
 }
 const t0 = performance.now();
