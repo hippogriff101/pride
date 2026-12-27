@@ -13,8 +13,8 @@
 @media (prefers-color-scheme:dark){:root{--bg:#170f20;--card:#241a31;--ink:#f4eefb;--mute:#ab9fbc;--line:#3a2c4b;--acc:#ff63b0;--on:#22091a;--okt:#4ade80;--badt:#ff8a98}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
-button,input{font:inherit;color:inherit}button{cursor:pointer}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 a{color:var(--acc)}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
 .edge{display:flex;height:10px}.edge i{flex:1}
@@ -62,6 +62,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tri button[aria-pressed=true][data-s=on]{background:var(--ok);color:#fff}
 .tri button[aria-pressed=true][data-s=off]{background:var(--bad);color:#fff}
 .tri button[aria-pressed=true][data-s=admins]{background:#7a5af5;color:#fff}
+#fbShow button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.words{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px;min-width:240px}.words b{display:block;font-size:12px;font-weight:500;color:var(--mute)}
 .frow small.needs{display:block;margin-top:2px;color:var(--mute)}.frow small.needs::before{content:"↳ "}
 .frow small.needs.unmet{color:var(--bad)}
 .fwarn{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
@@ -94,6 +96,13 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}footer 
       <div><h2>Popular quizzes, last 7 days</h2><div id="quizzes"></div></div>
       <div><h2>Admin log</h2><div id="log" class="scroll"></div></div>
     </div>
+
+    <h2 id="fbH">Version 2 feedback</h2>
+    <p class="muted">What players and guests said in the feedback form. The numbers cover every answer, and the filters only change the list.</p>
+    <div id="fbSum"></div>
+    <div class="slacktest"><div class="tri" id="fbShow" role="group" aria-label="Which feedback to list"><button data-show="unread" aria-pressed="true">To read</button><button data-show="done" aria-pressed="false">Done</button><button data-show="all" aria-pressed="false">All</button></div>
+      <select class="search" id="fbRating" aria-label="Rating"><option value="">Any rating</option><option value="5">5 – Love it</option><option value="4">4 – Good</option><option value="3">3 – OK</option><option value="2">2 – Not great</option><option value="1">1 – Bad</option></select></div>
+    <div id="fbList" class="scroll"></div>
 
     <h2>Slack bot</h2>
     <p class="muted">Deploy notes and the daily digest go to the admin channel. Players get at most one DM a day: a daily reminder, a weekly recap or a milestone. Every message the bot tries to send is logged here, so you can see what failed and why.</p>
@@ -217,6 +226,25 @@ async function slackPanel(note) {
     </div>`;
 }
 
+let fbShow = 'unread', fbAsk = 0;
+async function feedback() {
+  const ask = ++fbAsk, s = await api(`/api/admin/feedback?show=${fbShow}&rating=${$('fbRating').value}`);
+  if (ask !== fbAsk) return;   // a newer filter was picked while this was loading
+  $('fbH').textContent = `Version 2 feedback${s.unread ? ` (${s.unread} to read)` : ''}`;
+  const label = Object.fromEntries(s.features.map(f => [f.key, f.label])), said = f => f.liked + f.disliked;
+  const k = [['Average rating', s.average == null ? '—' : s.average.toFixed(1) + ' / 5'], ['Answers', s.total], ['From signed-in players', s.signedIn], ['To read', s.unread]];
+  $('fbSum').innerHTML = `<div class="kpis">${k.map(([l, v]) => `<div class="kpi"><span>${l}</span><b>${v.toLocaleString()}</b></div>`).join('')}</div>${s.total ? `<div class="two" style="margin-top:14px">
+    <div class="scroll"><table><thead><tr><th>Rating</th><th class="n">Answers</th><th class="n">Share</th></tr></thead><tbody>${[...s.ratings].reverse().map(r => `<tr><td>${'★'.repeat(r.rating)}<span class="muted">${'☆'.repeat(5 - r.rating)}</span></td><td class="n">${r.count}</td><td class="n">${Math.round(r.count / s.total * 100)}%</td></tr>`).join('')}</tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Feature</th><th class="n">Like it</th><th class="n">Not for me</th><th class="n">Haven't tried</th><th class="n">Liked by</th></tr></thead><tbody>${s.features.map(f => `<tr><td>${esc(f.label)}</td><td class="n">${f.liked}</td><td class="n">${f.disliked}</td><td class="n">${f.untried}</td><td class="n">${said(f) ? Math.round(f.liked / said(f) * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+  const names = (r, v) => Object.keys(r.features).filter(x => r.features[x] === v).map(x => esc(label[x] || x)).join(', ');
+  $('fbList').innerHTML = s.items.length ? `<table><thead><tr><th>From</th><th class="n">Rating</th><th>What they said</th><th></th></tr></thead><tbody>${s.items.map(r => `<tr>
+    <td>${r.player ? esc(r.player) : '<span class="muted">guest</span>'}<br><span class="muted">${ago(r.updated_at)}</span></td><td class="n">${r.rating} / 5</td>
+    <td>${r.fix ? `<p class="words"><b>To fix</b>${esc(r.fix)}</p>` : ''}${r.next ? `<p class="words"><b>To add</b>${esc(r.next)}</p>` : ''}${names(r, 'liked') ? `<span class="muted">Likes: ${names(r, 'liked')}</span><br>` : ''}${names(r, 'disliked') ? `<span class="muted">Not for them: ${names(r, 'disliked')}</span>` : ''}</td>
+    <td><div class="acts">${r.done_at ? `<button class="btn" data-fb="${r.id}" data-a="reopen">Reopen</button>` : r.fix || r.next ? `<button class="btn ok" data-fb="${r.id}" data-a="done">Done</button>` : ''}<button class="btn bad" data-fb="${r.id}" data-a="delete" data-confirm="Delete this feedback?">Delete</button></div></td></tr>`).join('')}</tbody></table>${s.items.length === 100 ? '<p class="muted">Showing the latest 100.</p>' : ''}`
+    : `<div class="empty">${!s.total ? 'No feedback yet.' : fbShow === 'unread' && !$('fbRating').value ? 'Nothing left to read. 🎉' : 'Nothing matches.'}</div>`;
+}
+$('fbRating').onchange = () => feedback().catch(() => {});
+
 async function flags() {
   const { flags: rows, warnings } = await api('/api/admin/flags');
   const byKey = Object.fromEntries(rows.map(f => [f.key, f]));
@@ -238,7 +266,7 @@ fetch('/api/meta').then(r => r.json()).then(m => {
   if (v) v.innerHTML = `Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
 }).catch(() => {});
 document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
-const refresh = () => Promise.all([stats(), slackPanel(), flags(), flagged(), refs(), users(), log()]);
+const refresh = () => Promise.all([stats(), feedback(), slackPanel(), flags(), flagged(), refs(), users(), log()]);
 
 // confirm-in-place: the first click arms the button, the second does it
 let banTarget = null;
@@ -247,6 +275,12 @@ document.addEventListener('click', async e => {
   if (b.dataset.flag) {
     if (b.getAttribute('aria-pressed') === 'true') return;
     try { await api(`/api/admin/flags/${b.dataset.flag}`, { state: b.dataset.s }); flags(); log(); } catch (err) { b.textContent = err.message; }
+    return;
+  }
+  if (b.dataset.show) {
+    fbShow = b.dataset.show;
+    $('fbShow').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    feedback().catch(() => {});
     return;
   }
   if (b.dataset.slackpreview) {
@@ -265,6 +299,7 @@ document.addEventListener('click', async e => {
   if (b.dataset.confirm && !b.dataset.armed) { const label = b.textContent; b.dataset.armed = 1; b.textContent = 'Click again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 4000); return; }
   try {
     if (b.dataset.bonus) await api(`/api/admin/bonus/${b.dataset.bonus}/${b.dataset.a}`, {});
+    else if (b.dataset.fb) await api(`/api/admin/feedback/${b.dataset.fb}/${b.dataset.a}`, {});
     else if (b.dataset.run) await api(`/api/admin/runs/${b.dataset.run}/${b.dataset.a}`, {});
     else if (b.dataset.u) await api(`/api/admin/users/${b.dataset.u}/${b.dataset.a}`, {});
     else return;

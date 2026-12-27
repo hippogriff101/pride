@@ -49,6 +49,16 @@ The **Flags** page (`#flags`) is a searchable guide to every flag in the quiz: w
 
 The **History** page (`#history`) is a vertical timeline of LGBTQ+ rights, from 1791 to today: a rainbow line down the page with decade markers, and moments alternating sides and fading in as you scroll. Filter by rights won, people and culture, or setbacks. **Guess the year** hides each year (and the decade markers) and asks players to pick it from three, keeping a running score in the browser (no points, nothing saved). Moments about a flag link to its page in the flag guide. The text lives in `src/history.js`, oldest first; the smoke test checks the order, that flag links are real, and that no slide's text gives its own year away. The `history` flag (on / admins / off) controls it. API: `GET /api/history`.
 
+## Feedback
+
+The **feedback form** (`#feedback`) asks players and guests about the latest big release: a rating from 1 to 5 (the only required question), an opinion on each new feature, what to fix and what to add. The questions' features live in `src/feedback.js`.
+
+- Players find it from the **footer**, a **banner on the home page** and a **card after a quiz**. The banner and the card can each be dismissed for good on that device, and sending feedback stops both.
+- Signed-in players have one answer, which they can change. Guests' answers are stored with nothing that says who sent them, limited to 5 an hour per browser and 500 an hour between all guests.
+- Admins read it under **Version 2 feedback** on `/admin`: the average, ratings and features, and a list to mark as done or delete.
+- To ask about a later release, give `SURVEY` a new `id` and features, and change the wording and the `FB` key in `public/index.html`. Old answers stay in the database.
+- The `feedback` flag controls the form, and `feedback_prompts` the banner and card. API: `GET /api/feedback`, `POST /api/feedback`, `GET /api/admin/feedback?show=unread|done|all&rating=1-5`, `POST /api/admin/feedback/:id/done|reopen|delete`.
+
 ## Difficulty
 
 | | Easy | Medium | Hard |
@@ -101,7 +111,7 @@ Flipper-style flags in `src/flags.js`, set from the admin dashboard and enforced
 - The dashboard **warns** about combinations that lock players out or do nothing, like guest play and sign-ups both off, every quiz off, or a flag whose dependency is off.
 - A stored state a flag no longer allows falls back to that flag's default.
 
-Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Slack: messages to players. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Safety: whether suspicious runs are held for review.
+Site: maintenance mode, new sign-ups, guest play, referrals, username changes. Slack: messages to players. Leaderboards: quiz boards, speedruns, points. Quizzes: each quiz type, the daily challenge, easy mode, hard mode. Learn: the flag guide and the history timeline. Feedback: the form, and the banner and card that ask for it. Safety: whether suspicious runs are held for review.
 
 ## Scoring
 
@@ -138,7 +148,7 @@ The server owns the questions, the answers and the clock:
 
 ## Admin dashboard (`/admin`)
 
-It shows players, daily, weekly and monthly active players with a 30-day chart, runs per day (signed-in and guest), visitors, the Slack bot's status and send log, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
+It shows players, daily, weekly and monthly active players with a 30-day chart, player feedback, runs per day (signed-in and guest), visitors, the Slack bot's status and send log, popular quizzes, the flagged-run review queue (approve, remove, or remove and ban) and player search and feature flags. From there you can ban or unban with a reason, reset a username, wipe a player's scores, and add or remove admins. Every admin action goes to the admin log.
 
 **Active players** are signed-in players who used the site on a given UTC day: any page or API request with a live session, which includes signing in. Each player is recorded once a day in `active_days`. Guests and banned players aren't counted. Days from before the table existed were filled in from finished runs and sign-ins, so they read a little low.
 
