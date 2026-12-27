@@ -14,8 +14,9 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL(e.notification.data?.url || '/', self.location.origin).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async ws => {
-    const w = ws.find(x => new URL(x.url).origin === self.location.origin && !x.url.includes('#play'));   // never pull someone out of a quiz
-    if (w) { await w.focus(); return w.navigate ? w.navigate(url).catch(() => {}) : undefined; }
+    // The worker can't see which part of the page is showing, so the page decides. It never pulls someone out of a quiz.
+    const w = ws.find(x => new URL(x.url).pathname === '/');
+    if (w) { w.postMessage({ open: new URL(url).hash }); return w.focus(); }
     return self.clients.openWindow(url);
   }));
 });

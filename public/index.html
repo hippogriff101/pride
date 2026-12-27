@@ -38,7 +38,7 @@ a{color:var(--acc)}
 .notice.bad{border-color:var(--badt);color:var(--badt)}
 .notice.warn{border-color:var(--medium)}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;background:var(--soft);white-space:nowrap;color:var(--ink)}
-.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--soft);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
+.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--soft);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--mute))}
 .seg{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
 .seg button{border:0;background:none;padding:0 16px;min-height:40px;border-radius:9px;font-weight:500;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
@@ -52,7 +52,7 @@ th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
 tr:last-child td{border-bottom:0}
 th{font-size:13px;color:var(--mute);font-weight:500}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.mine td{background:var(--soft);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+tr.mine td{background:var(--soft)}
 .empty{padding:26px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px;border:1px dashed var(--line)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -67,11 +67,11 @@ nav.main a.on{background:var(--soft);color:var(--ink)}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border-radius:10px;background:var(--soft);font-weight:500;text-decoration:none;color:var(--ink)}
 .chip b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--on);font-size:13px}
 @media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}
-  .who{max-width:62%}.who .chip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#logout{display:none}
+  .who{max-width:62%}.who .chip{max-width:100%}.who .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#logout{display:none}td:not(.n){overflow-wrap:anywhere}
   .wideonly{display:none}th,td{padding:10px}}
 /* While playing, the flags get the room: no menu or notices on small screens. */
 @media(max-width:640px),(max-height:520px){body.playing header,body.playing #banner,body.playing .envbar{display:none}}
-@media(max-width:370px){th,td{padding:9px 7px}td{overflow-wrap:anywhere}.seg button{padding:0 11px}.who .chip{max-width:150px}}
+@media(max-width:370px){th,td{padding:9px 7px}.seg button{padding:0 11px}.who .chip{max-width:150px}}
 @media(hover:none){#qEnter,.opts kbd{display:none!important}}
 main{padding-bottom:64px;min-height:70vh}
 body.locked{overflow:hidden}
@@ -123,8 +123,9 @@ body.locked{overflow:hidden}
   .dcard:hover{box-shadow:0 10px 24px -16px #0007}
   .cards3{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:12px}.cards3 .dcard{margin:0;align-content:center}
   .meter{height:8px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .missed{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:10px 0}
-  .missed a{display:block;border-radius:10px;overflow:hidden;background:var(--soft);color:var(--ink);text-decoration:none;font-size:13px;font-weight:500;line-height:1.2}
+  .missed>*{display:block;border-radius:10px;overflow:hidden;background:var(--soft);color:var(--ink);text-decoration:none;font-size:13px;font-weight:500;line-height:1.2}
   .missed svg{display:block;width:100%;aspect-ratio:3/2}.missed span{display:block;padding:6px 8px 8px}
   .gcard{position:relative}.gknown{position:absolute;top:8px;right:8px;padding:1px 9px;border-radius:99px;background:#15803d;color:#fff;font-size:12px;font-weight:700;font-style:normal}
   .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -132,7 +133,7 @@ body.locked{overflow:hidden}
   .badge>span{display:block;font-size:30px;line-height:1.2}.badge b{display:block;color:var(--ink);font-size:15px;margin:4px 0 2px}
   .badge.no{border-style:dashed;background:none}.badge.no>span{filter:grayscale(1);opacity:.45}.badge .meter{margin-top:10px;height:6px}
   .newbadge{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:14px;padding:10px 14px;margin-top:12px;line-height:1.35}.newbadge>span{font-size:30px}
-  .egrid{font-size:22px;letter-spacing:2px;line-height:1.2;white-space:nowrap}
+  .egrid{font-size:clamp(15px,4.8vw,22px);letter-spacing:1px;line-height:1.2;white-space:nowrap}
   </style>
   <section id="v-home" hidden>
     <div class="hero">
@@ -209,7 +210,7 @@ body.locked{overflow:hidden}
 
   <!-- PLAY -->
   <style>
-  .bar{position:sticky;top:0;z-index:5;background:var(--bg);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+  .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
   .ask{flex:1 1 260px}.ask small{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mute);font-size:14px}
   .ask b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.15;font-weight:700;color:var(--acc)}
   .stats{display:flex;gap:20px;font-variant-numeric:tabular-nums}
@@ -225,7 +226,9 @@ body.locked{overflow:hidden}
   .ok2 .lbl,.ok3 .lbl{color:#1d1230}
   .no{animation:shake .35s}
   @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
-  .hint{animation:pulse .8s infinite alternate}
+  /* In a block of its own: an older browser would accept color-mix with a variable in it, then show nothing at all. */
+  @supports (background:color-mix(in srgb,red,blue)){.bar{background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.atag{background:color-mix(in srgb,var(--acc) 15%,transparent)}tr.mine td{background:color-mix(in srgb,var(--acc) 12%,transparent)}}
+  .hint{box-shadow:0 0 0 5px var(--bad);animation:pulse .8s infinite alternate}   /* the ring is for people who turn motion off */
   @keyframes pulse{to{box-shadow:0 0 0 5px var(--bad),0 0 22px var(--bad)}}
   .solo{max-width:720px;margin:0 auto}
   .big{border-radius:14px;overflow:hidden;box-shadow:0 14px 40px -18px #0008;margin-bottom:18px}
@@ -240,7 +243,7 @@ body.locked{overflow:hidden}
   .typer input{flex:1 1 220px;font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
   .msg{min-height:28px;margin:10px 0 0;font-weight:500}
   .build{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;box-shadow:0 14px 40px -18px #0008;aspect-ratio:3/2;margin-bottom:14px;background:repeating-linear-gradient(45deg,var(--card),var(--card) 10px,var(--line) 10px,var(--line) 20px)}
-  .build button{flex:1;border:0;border-bottom:1px dashed #0003;padding:0;font-size:13px;color:#0008}
+  .build button{flex:1;border:0;border-bottom:1px dashed #0003;padding:0;font-size:14px;font-weight:500;color:#000}
   .build button.sel{outline:4px solid var(--acc);outline-offset:-4px}
   .pal{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
   .pal button{width:48px;height:48px;border-radius:12px;border:2px solid var(--line)}
@@ -375,7 +378,7 @@ body.locked{overflow:hidden}
   <!-- ME -->
   <style>
   .namecard{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
-  .namecard .big-name{font-size:28px;font-weight:700}
+  .namecard .big-name{overflow-wrap:anywhere;font-size:28px;font-weight:700}
   .uform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin-top:14px}
   .uform input{font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);flex:1 1 220px}
   .ucheck{min-height:24px;margin:6px 0 0;font-size:14px}
@@ -442,6 +445,7 @@ body.locked{overflow:hidden}
       <div class="uform"><input id="wInput" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Username" placeholder="e.g. rainbow_rex"><button class="btn pri">Let's go</button></div>
       <p class="ucheck" id="wCheck"></p>
       <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -.</p>
+      <p style="margin:14px 0 0"><button type="button" class="btn ghost" data-logout style="padding:0">Not now, sign out</button></p>
     </form>
   </section>
 </main>
@@ -462,6 +466,7 @@ body.locked{overflow:hidden}
   <div class="provs" id="provs"></div>
   <div class="row"><button class="btn ghost" id="signClose">Cancel</button></div>
 </div></div>
+<p class="sr" id="heard" role="status"></p>
 <div class="net" id="net" role="status" hidden></div>
 <footer><div class="wrap">
   <div class="cols">
@@ -476,7 +481,7 @@ body.locked{overflow:hidden}
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const fmt = ms => { if (ms == null) return '—'; const s = ms / 1000, m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+const fmt = ms => { if (ms == null) return '—'; const t = Math.round(ms / 100); return `${Math.floor(t / 600)}:${(t % 600 / 10).toFixed(1).padStart(4, '0')}`; };
 const api = async (path, body) => {
   // Give up on a dead connection after 15s instead of waiting for ever.
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
@@ -521,12 +526,12 @@ async function claimGuestRuns() {
   } catch {}   // kept for the next visit
 }
 async function loadMe(got) {
-  const [j, d] = got || await Promise.all([api('/api/me'), api('/api/daily').catch(() => null)]);
+  const [j, d] = got || await Promise.all([api('/api/me'), api('/api/daily').catch(() => DAILY)]);
   DAILY = d;
   ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null; PRACTICE_TODAY = j.practiceToday || 0; IDS = j.identities || []; LINKB = j.linkBonus || null;
   BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
-    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout" data-logout>Sign out</button>`
+    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b><span>${esc(ME.username)}</span></a>` : ''}<button class="btn ghost" id="logout" data-logout>Sign out</button>`
     : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
   $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily; $('navFlags').hidden = !FLAGS.flag_guide; $('navHistory').hidden = !FLAGS.history;
   document.querySelectorAll('[data-me-link]').forEach(a => a.parentElement.hidden = !ME?.username);
@@ -534,6 +539,7 @@ async function loadMe(got) {
   document.querySelectorAll('[data-guide-link]').forEach(a => a.parentElement.hidden = !FLAGS.flag_guide);
   document.querySelectorAll('[data-history-link]').forEach(a => a.parentElement.hidden = !FLAGS.history);
   $('navBoards').hidden = !(FLAGS.points || FLAGS.leaderboards || FLAGS.speedruns);
+  document.querySelectorAll('footer a[href^="#boards"]').forEach(a => { a.parentElement.hidden = $('navBoards').hidden; });
   const notes = [];
   const why = { unavailable: "Sign-in isn't switched on yet. You can still play as a guest.", failed: "Hack Club Auth couldn't finish signing you in. Try again in a moment.", expired: 'That sign-in link expired. Try signing in again.', cancelled: 'Sign-in was cancelled.', closed: 'New sign-ups are closed right now. Check back soon.' }[new URLSearchParams(location.search).get('signin')];
   const linked = { ok: ['', 'Connected! You can now sign in either way.'], taken: ['bad', "That account is already linked to a different player here, so it can't be connected to this one."], already: ['bad', 'You already have one of those connected.'], failed: ['bad', "Couldn't connect that account. Try again in a moment."] }[new URLSearchParams(location.search).get('link')];
@@ -549,7 +555,12 @@ async function loadMe(got) {
 
 document.addEventListener('click', async e => {
   if (!e.target.closest('[data-logout]')) return;
-  try { await pushOff().catch(() => {}); await api('/auth/logout', {}); location.href = '/'; } catch (err) { say(err.message, 4000); }
+  try {
+    const sub = await thisSub();
+    await api('/auth/logout', { endpoint: sub?.endpoint });   // takes this device's reminders with it
+    await sub?.unsubscribe().catch(() => {});
+    location.href = '/';
+  } catch (err) { say(err.message, 4000); }
 });
 
 // ---------- dialogs ----------
@@ -684,6 +695,11 @@ let installer = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = false; }); });
 addEventListener('appinstalled', () => { installer = null; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = true; }); });
 const worker = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
+// A tapped reminder asks this page to open the daily. In the middle of a quiz it only mentions it.
+navigator.serviceWorker?.addEventListener?.('message', e => {
+  if (e.data?.open !== '#daily') return;
+  if (R && !R.finished) say("Today's daily is waiting for when you finish this one.", 6000); else go('#daily');
+});
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const pushable = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
@@ -721,7 +737,7 @@ async function renderRemind(el, quiet) {
     catch (e) { b.disabled = false; el.querySelector('.ucheck').textContent = e.message; }
   };
 }
-document.addEventListener('click', async e => { if (!e.target.closest('[data-install]') || !installer) return; const i = installer; installer = null; await i.prompt(); });
+document.addEventListener('click', async e => { if (!e.target.closest('[data-install]') || !installer) return; const i = installer; installer = null; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = true; }); await i.prompt(); });
 async function renderDaily() {
   await loadMe().catch(() => {});
   const d = DAILY;
@@ -785,10 +801,22 @@ $('qStart').onclick = () => { if (detailQuiz) location.hash = `#play/${detailQui
 let R = null, tick = null, quitArmed = false, startN = 0;
 const STOPPED = {};   // thrown to drop whatever was still happening in a run the player has left
 function stopRun() { startN++; clearInterval(tick); R = null; closeOv('ov'); if (!netKeep) say(''); }
+// Goes to a page, even if the address already says so (see settle).
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+const homeOf = id => id === 'daily' ? '#daily' : id === 'tricky' ? '#home' : id ? '#quiz/' + id : '#home';
+// Once a run is over, its #play address becomes the quiz's own page, so Back never starts another run.
+const settle = id => history.replaceState(null, '', homeOf(id));
+function leaveLinks() {
+  $('sheet').querySelectorAll('a[href]:not([data-signin])').forEach(a => a.addEventListener('click', e => {
+    closeOv('ov'); if (a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
+  }));
+}
+// Back to an address that's already showing isn't a change of hash, so close the results here.
+addEventListener('popstate', () => setTimeout(() => { if (R?.finished && !$('v-play').hidden) route(); }, 50));
 function quit() {
   const id = R?.quiz.id || detailQuiz?.id;
   if (R && !R.finished && !quitArmed) { quitArmed = true; $('quit').textContent = 'Click again to quit'; setTimeout(() => { quitArmed = false; $('quit').textContent = 'Quit'; }, 3000); return; }
-  stopRun(); location.hash = id === 'daily' ? '#daily' : id === 'tricky' ? '#home' : id ? '#quiz/' + id : '#home';
+  stopRun(); settle(id); route();
 }
 $('quit').onclick = quit;
 
@@ -808,7 +836,7 @@ async function startRun(quizId, diff) {
   catch (e) {
     if (mine !== startN) return;
     if (e.body?.needsUsername) { location.hash = '#welcome'; return; }
-    if (e.body?.played) { location.hash = '#daily'; return; }
+    if (e.body?.played) { settle('daily'); route(); return; }
     $('askName').textContent = "Can't start";
     $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><div class="startrow"><button class="btn pri" id="retry">Try again</button><a class="btn" href="${isDaily ? '#daily' : isTricky ? '#home' : '#quiz/' + esc(quizId)}">${isDaily ? 'Back to the daily' : isTricky ? 'All quizzes' : 'Back to the quiz'}</a></div>`;
     $('retry').onclick = () => startRun(quizId, diff); return;
@@ -834,14 +862,17 @@ function drawQ(q) {
   if (R.mode === 'find') { $('askName').textContent = q.prompt; return; }
   $('askName').textContent = R.mode === 'colour' ? q.prompt : `Flag ${R.done + 1} of ${R.total}`;
   if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><div class="opts${q.options.length % 3 === 0 ? ' three' : ''}" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
-  if (R.mode === 'type') {
-    $('stage').innerHTML = `<div class="solo typing"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="60" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
+  if (R.mode === 'type' && $('typer')) {   // the same box all the way through: iPhones put the keyboard away when it's replaced
+    const pic = $('stage').querySelector('.big'); pic.innerHTML = q.svg; pic.setAttribute('aria-label', q.alt);
+    $('msg').textContent = q.hint ? 'Hint: ' + q.hint : ''; $('guess').value = ''; $('guess').focus();
+  } else if (R.mode === 'type') {
+    $('stage').innerHTML = `<div class="solo typing"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="60" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg" role="status">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
     $('guess').focus();
   }
   if (R.mode === 'colour') {
     R.pick = Array(q.stripes).fill(null);
     $('stage').innerHTML = `<div class="solo"><div class="build" id="build"></div><div class="pal" id="pal">${q.palette.map((c, k) => `<button data-c="${c}" style="background:${c}" title="${esc(q.names[k])}" aria-label="${esc(q.names[k])}"></button>`).join('')}</div>
-      <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg">Click colours to fill the stripes from top to bottom. Click a stripe to change it.</p></div>`;
+      <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg" role="status">Click colours to fill the stripes from top to bottom. Click a stripe to change it.</p></div>`;
     drawBuild();
   }
 }
@@ -877,8 +908,11 @@ async function send(payload, onResp) {
 // Waits, then stops there if the player has left the run in the meantime.
 const wait = async ms => { const run = R; await new Promise(r => setTimeout(r, ms)); if (R !== run) throw STOPPED; };
 const shake = el => { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); };
+const hear = t => { $('heard').textContent = t; };   // for screen readers, where the answer only shows as a colour
 const leftMsg = r => { const n = Math.max(0, (R.maxTries || 3) - r.tries); return `Not quite. ${n} ${n === 1 ? 'try' : 'tries'} left.`; };
 
+// Pressing Check or Skip leaves the typing box focused, so a phone's keyboard stays up.
+$('stage').addEventListener('mousedown', e => { if (e.target.closest('#typer button')) e.preventDefault(); });
 $('stage').addEventListener('click', e => {
   if (!R) return;
   if (R.mode === 'find') {
@@ -887,10 +921,10 @@ $('stage').addEventListener('click', e => {
     send({ answer: b.dataset.t }, async r => {
       if (r.correct) {
         b.classList.remove('hint'); b.classList.add('done', ['ok1', 'ok2', 'ok3'][r.tries] || 'bad');
-        b.querySelector('.lbl').textContent = name; b.setAttribute('aria-label', name);
+        b.querySelector('.lbl').textContent = name; b.setAttribute('aria-label', name); hear('Right.');
         if (r.question) showQ(r.question);
       } else {
-        shake(b);
+        shake(b); hear(r.reveal ? 'Not quite. The right flag is outlined.' : leftMsg(r));
         if (r.reveal?.hint) document.querySelector(`.card[data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint');
       }
     });
@@ -898,8 +932,8 @@ $('stage').addEventListener('click', e => {
   if (R.mode === 'name') {
     const b = e.target.closest('#opts button'); if (!b || b.disabled) return;
     send({ answer: b.dataset.t }, async r => {
-      if (r.correct) { b.classList.add('right'); await wait(r.tries ? 700 : 350); if (r.question) showQ(r.question); }
-      else { b.classList.add('wrong'); b.disabled = true; if (r.reveal?.hint) document.querySelector(`#opts [data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint'); }
+      if (r.correct) { b.classList.add('right'); hear('Right.'); await wait(r.tries ? 700 : 350); if (r.question) showQ(r.question); }
+      else { b.classList.add('wrong'); b.disabled = true; hear(r.reveal ? 'Not quite. The right name is outlined.' : leftMsg(r)); if (r.reveal?.hint) document.querySelector(`#opts [data-t="${CSS.escape(r.reveal.hint)}"]`)?.classList.add('hint'); }
     });
   }
   if (R.mode === 'colour') {
@@ -942,9 +976,10 @@ document.addEventListener('keydown', e => {
 });
 
 // The flags that weren't right first time, each linking to its page in the guide.
-const missedHtml = res => !res.missed?.length ? '' : `<h3 style="margin:18px 0 0;font-size:16px">${res.missed.length === 1 ? 'One to learn' : 'Ones to learn'}</h3><div class="missed">${res.missed.slice(0, 9).map(f => `<${FLAGS.flag_guide ? `a href="#flags/${esc(f.slug)}"` : 'a'}>${f.svg}<span>${esc(f.name)}</span></a>`).join('')}</div>${res.missed.length > 9 ? `<p>And ${res.missed.length - 9} more.</p>` : ''}`;
+const missedHtml = res => !res.missed?.length ? '' : `<h3 style="margin:18px 0 0;font-size:16px">${res.missed.length === 1 ? 'One to learn' : 'Ones to learn'}</h3><div class="missed">${res.missed.slice(0, 9).map(f => FLAGS.flag_guide ? `<a href="#flags/${esc(f.slug)}">${f.svg}<span>${esc(f.name)}</span></a>` : `<div>${f.svg}<span>${esc(f.name)}</span></div>`).join('')}</div>${res.missed.length > 9 ? `<p>And ${res.missed.length - 9} more.</p>` : ''}`;
 function finish(res) {
   clearInterval(tick); R.finished = true;
+  settle(R.quiz.id);
   if (res.guest) store.set('pfq-guest', JSON.stringify([...guestRuns(), { id: R.runId, key: R.key, at: Date.now() }].slice(-30)));
   $('sTime').textContent = fmt(res.durationMs);
   $('askName').textContent = 'All done!';
@@ -964,9 +999,9 @@ function finish(res) {
   $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2>${res.scored ? `<div style="margin-top:6px">${diffPill(res.difficulty)}</div>` : ''}<div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}${missedHtml(res)}
     <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards && res.scored ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
   openOv('ov'); $('again').focus();
-  $('again').onclick = () => startRun(q.id, res.difficulty);
-  $('sheet').querySelectorAll('a:not([data-signin])').forEach(a => a.addEventListener('click', () => closeOv('ov')));
-  loadMe().catch(() => {}); newBadges();
+  $('again').onclick = () => { history.replaceState(null, '', `#play/${q.id}/${res.difficulty}`); startRun(q.id, res.difficulty); };
+  leaveLinks();
+  loadMe().then(() => { if (!$('v-home').hidden) renderHome(); }).catch(() => {}); newBadges();
 }
 
 function finishDaily(res) {
@@ -975,8 +1010,8 @@ function finishDaily(res) {
   $('sheet').innerHTML = `<h2 id="rTitle">Daily challenge #${d.number}</h2>${dailyResultHtml(r, d.number, d.streak || 0, res.guest)}${missedHtml(res)}
     <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>`;
   openOv('ov'); $('sheet').querySelector('[data-copy]').focus();
-  $('sheet').querySelectorAll('a:not([data-signin])').forEach(a => a.addEventListener('click', () => closeOv('ov')));
-  loadMe().catch(() => {}); newBadges();
+  leaveLinks();
+  loadMe().then(() => { if (!$('v-home').hidden) renderHome(); }).catch(() => {}); newBadges();
 }
 
 // ---------- BOARDS ----------
@@ -986,10 +1021,13 @@ const playerName = r => esc(r.name) + (r.admin ? ' <span class="atag" title="Qui
 const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
 const leftOf = iso => { const h = Math.max(0, (Date.parse(iso) - Date.now()) / 36e5); return h >= 48 ? `${Math.floor(h / 24)} days` : h >= 1 ? `${Math.floor(h)} hour${h >= 2 ? 's' : ''}` : 'under an hour'; };
 const pts = n => `${n.toLocaleString()} point${n === 1 ? '' : 's'}`;
+// Holds a card's space until its numbers arrive, so nothing moves under a thumb.
+const holdCard = el => { if (!el.innerHTML) el.innerHTML = '<div class="dcard" aria-hidden="true"><span class="t" style="visibility:hidden"><b>This week’s race: you’re here</b><span>Somebody is leading with a number of points. Finish any quiz to join in. Starts fresh soon.</span></span><span class="btn" style="visibility:hidden">See the board →</span></div>'; };
 async function renderWeekCard() {
   const el = $('weekCard');
   if (!FLAGS.weekly_board) { el.innerHTML = ''; return; }
-  let w; try { w = await api('/api/leaderboard/week'); } catch { return; }
+  holdCard(el);
+  let w; try { w = await api('/api/leaderboard/week'); } catch { el.innerHTML = ''; return; }
   const y = w.you, top = w.rows[0];
   const line = y ? (y.ahead ? `${pts(y.points)}. ${y.ahead.gap ? `${pts(y.ahead.gap)} behind` : 'Level with'} ${y.ahead.name}.` : `You're in the lead with ${pts(y.points)}!`)
     : top ? `${top.name} leads with ${pts(top.points)}. ${ME ? 'Finish any quiz to join in.' : 'Sign in and finish a quiz to join in.'}` : 'Nobody has scored yet this week. The top spot is yours to take.';
@@ -1003,14 +1041,15 @@ async function renderTrickyCard() {
   const el = $('trickyCard');
   if (!FLAGS.quiz_tricky || (!ME && !FLAGS.guest_play)) { el.innerHTML = ''; return; }
   if (!ME) { el.innerHTML = `<a class="dcard" href="#" data-signin><span class="t"><b>Learn every flag</b><span>Sign in and the quiz remembers which flags you know, then makes you a quiz of the tricky ones.</span></span><span class="btn">Sign in →</span></a>`; return; }
-  const k = await loadKnow(); if (!k) return;
+  holdCard(el);
+  const k = await loadKnow(); if (!k) { el.innerHTML = ''; return; }
   const line = k.known === k.total ? 'You know every flag. Amazing!' : k.missed ? `${k.missed} tricky flag${k.missed === 1 ? '' : 's'} to work on. Get one right first time, three times running, to know it.` : `Get a flag right first time, ${k.needed} times running, to know it.`;
   el.innerHTML = `<a class="dcard" href="#play/tricky"><span class="t"><b>You know ${k.known} of ${k.total} flags</b><span>${line}</span>${meterHtml(k)}</span><span class="btn">${k.missed ? 'Practise' : 'Keep learning'} →</span></a>`;
 }
 // Where the player stands when they're too far down to be in the table.
 const youRow = (rows, y) => ME && y?.rank && !rows.some(r => r.name === ME.username) ? `<p class="notice" style="margin-top:12px">You're <b>#${y.rank}</b> with <b>${pts(y.points)}</b>.</p>` : '';
 async function renderBoards(quizId, diff) {
-  if (quizId === 'week' || (!quizId && bTab === 'week')) { bTab = 'week'; quizId = null; }
+  if (quizId === 'week' || quizId === 'points') { bTab = quizId; quizId = null; }
   if (bTab === 'week' && !FLAGS.weekly_board) bTab = 'points';
   $('bTabWeek').hidden = !FLAGS.weekly_board;
   if (quizId && !QUIZZES.some(q => q.id === quizId)) quizId = QUIZZES[0].id;
@@ -1054,7 +1093,7 @@ async function renderBoards(quizId, diff) {
     }
   } catch (e) { if (ask === bAsk) $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
-$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { const to = bTab === 'week' ? '#boards/week' : '#boards'; if (location.hash === to) renderBoards(); else location.hash = to; } };
+$('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { go('#boards/' + bTab); } };
 $('bQuiz').onchange = () => { location.hash = `#boards/${$('bQuiz').value}/${bDiff || DIFF}`; };
 $('bKind').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bKind = b.dataset.k; renderBoards($('bQuiz').value, bDiff); };
 
@@ -1093,7 +1132,7 @@ async function newBadges() {
   if (!ME?.username || !FLAGS.badges) return;
   const mine = R, bs = await api('/api/me/badges').catch(() => null); if (!bs) return;
   const key = 'pfq-badges-' + ME.username, seen = store.get(key), got = bs.filter(b => b.got);
-  store.set(key, got.map(b => b.key).join());
+  store.set(key, got.map(b => b.key).join()); if (store.get(key) === null) return;   // storage is blocked, so there's no telling which are new
   const fresh = seen === null ? (got.length > 3 ? [] : got) : got.filter(b => !seen.split(',').includes(b.key));   // on a new device, don't announce old ones
   if (R !== mine || !$('ov').classList.contains('on')) return;
   $('sheet').querySelector('.row')?.insertAdjacentHTML('beforebegin', fresh.map(b => `<div class="newbadge" role="status"><span aria-hidden="true">${b.icon}</span><div><b>New badge: ${esc(b.name)}</b><br><span class="muted">${esc(b.how)}</span></div></div>`).join(''));
@@ -1207,7 +1246,13 @@ function renderGuideOne(f) {
     <div class="gnav"><a class="btn" href="#flags/${esc(prev.slug)}">← ${esc(prev.name)}</a><a class="btn" href="#flags/${esc(next.slug)}">${esc(next.name)} →</a></div>`;
 }
 async function renderGuide(slug) {
-  try { await Promise.all([loadGuide(), loadKnow()]); } catch (e) { $('gList').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; $('gListView').hidden = false; $('gOne').hidden = true; return; }
+  drawGuide(slug);
+  const was = JSON.stringify(KNOW), here = location.hash;
+  await loadKnow();
+  if (JSON.stringify(KNOW) !== was && location.hash === here) drawGuide(slug);
+}
+async function drawGuide(slug) {
+  try { await loadGuide(); } catch (e) { $('gList').innerHTML = `<p class="notice bad">${esc(e.message)}</p>`; $('gListView').hidden = false; $('gOne').hidden = true; return; }
   const f = slug && GUIDE.find(x => x.slug === slug);
   $('gListView').hidden = !!f; $('gOne').hidden = !f;
   $('gKnow').innerHTML = KNOW ? `<p style="margin:0 0 4px"><b>You know ${KNOW.known} of ${KNOW.total}.</b> <a href="#play/tricky">Practise the tricky ones →</a></p><div style="margin-bottom:16px">${meterHtml(KNOW)}</div>` : '';
@@ -1286,6 +1331,7 @@ function route() {
   if (!VIEWS.includes(v) || (v === 'flags' && !FLAGS.flag_guide) || (v === 'history' && !FLAGS.history)) v = 'home';
   if (ME && !ME.username && v !== 'boards') v = 'welcome';
   if (v === 'welcome' && (!ME || ME.username)) v = 'home';
+  closeOv('signOv');
   if (v !== 'play') stopRun();
   for (const s of VIEWS) $('v-' + s).hidden = s !== v;
   const navV = v === 'play' && a === 'daily' ? 'daily' : v === 'quiz' || v === 'play' ? 'home' : v;
@@ -1298,7 +1344,7 @@ function route() {
   if (v === 'home') renderHome();
   if (v === 'quiz') renderQuiz(a);
   if (v === 'play') startRun(a, b);
-  if (v === 'boards') renderBoards(a, b);
+  if (v === 'boards') renderBoards(a || (FLAGS.weekly_board ? 'week' : 'points'), b);
   if (v === 'me') renderMe();
   if (v === 'daily') renderDaily();
   if (v === 'flags') renderGuide(a);

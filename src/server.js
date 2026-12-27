@@ -338,6 +338,8 @@ app.post('/api/me/delete', async c => {
 
 app.post('/auth/logout', async c => {
   const sid = getCookie(c, 'sid');
+  const { endpoint } = await c.req.json().catch(() => ({})) || {};
+  if (me(c) && typeof endpoint === 'string') await unsubscribe(q, me(c).id, endpoint);
   if (sid) await q('DELETE FROM sessions WHERE id = $1', [sid]);
   deleteCookie(c, 'sid', { path: '/' });
   return c.json({ ok: true });
