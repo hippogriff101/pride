@@ -276,6 +276,26 @@ check('weekly board counts this week only, best run per quiz, and knows your pla
   });
   assert.equal((await api('/api/me/standing')).status, 401);
 });
+check('mastery: misses are listed, tricky flags come up, three in a row makes a flag known', async () => {
+  await withDb(async db => {
+    const p = await signedIn(db, 'tr_' + Date.now().toString(36), false), { FLAGS } = await import('../src/quiz.js');
+    assert.equal((await api('/api/runs', { method: 'POST', body: { quizId: 'tricky' } })).status, 401, 'guests have no tricky flags');
+    // Three finished runs: Lesbian always right, Bisexual always missed.
+    const id = n => FLAGS.findIndex(f => f.name === n), state = { qs: [{ f: id('Lesbian') }, { f: id('Bisexual') }], res: [0, 2], times: [900, 900], firstTry: 1, mode: 'name', diff: 'medium' };
+    for (let i = 0; i < 3; i++) await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, score, duration_ms, points_v) VALUES ($1, 'name-all', 'k', $2, 'finished', now(), 50, 1800, 99)`, [p.id, state]);
+    const k = (await api('/api/me/flags', { as: p.as })).json;
+    assert.equal(k.total, FLAGS.length); assert.equal(k.known, 1); assert.equal(k.missed, 1); assert.equal(k.flags.lesbian.known, true); assert.equal(k.flags.bisexual.right, 0);
+    const run = (await api('/api/runs', { method: 'POST', body: { quizId: 'tricky' }, as: p.as })).json;
+    assert.equal(run.total, 10);
+    const asked = (await db.query('SELECT state FROM runs WHERE id = $1', [run.runId])).rows[0].state.qs.map(x => x.f);
+    assert.ok(asked.includes(id('Bisexual')), 'the missed flag comes up'); assert.ok(!asked.includes(id('Lesbian')), 'a known flag does not');
+    let q = run.question, last;
+    while (q) { for (const o of q.options) { last = (await api(`/api/runs/${run.runId}/answer`, { method: 'POST', body: { key: run.key, answer: o.t }, as: p.as })).json; if (last.correct) break; } q = last.question; }
+    assert.equal(last.done, true); assert.equal(last.result.points, 0); assert.equal(last.result.scored, false); assert.equal(last.result.missed.length, 10 - last.result.firstTry);
+    if (last.result.missed[0]) assert.ok(last.result.missed[0].slug && last.result.missed[0].svg);
+    assert.ok(!(await api('/api/me', { as: p.as })).json.bests.some(b => b.quiz_id === 'tricky'), 'not a personal best');
+  });
+});
 check('daily leaderboard responds', async () => {
   const r = await api('/api/leaderboard/daily'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.json.rows));
   assert.equal((await api('/api/leaderboard/daily?day=nonsense')).status, 200);

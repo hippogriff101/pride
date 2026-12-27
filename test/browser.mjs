@@ -13,7 +13,8 @@ import * as playwright from 'playwright';
 
 if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL to a throwaway Postgres database.'); process.exit(1); }
 const engines = process.argv[2] ? [process.argv[2]] : ['chromium', 'firefox', 'webkit'];
-const PORT = 3993, BASE = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
+const PORT = 3970 + (process.argv[2] ? 1 + ['chromium', 'firefox', 'webkit'].indexOf(process.argv[2]) : 0),   // each its own, so they can run at the same time
+   BASE = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
 const AXE = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -94,6 +95,14 @@ async function run(engine) {
         for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => document.getElementById('ov').contains(document.activeElement)), 'Tab stays in the result'); }
         await page.click('#again'); await page.waitForSelector('#opts'); assert.equal(await prog(page), '0/10');
       });
+      await check('tricky flags: a signed-in player practises, and sees what they missed', { cookie: await player('tr_' + tag) }, async page => {
+        await go(page, '#home'); await page.click('#trickyCard a'); await page.waitForSelector('#opts');
+        for (let i = 0; i < 10; i++) await answerName(page);
+        await finished(page);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${engine}-tricky.png` });
+        const n = +(await page.locator('#ov p').first().textContent()).split(' ')[0];
+        if (n < 10) { await page.locator('.missed a').first().click(); await page.waitForSelector('#gOne h1'); assert.equal(await page.locator('#ov.on').count(), 0); }
+      });
       await check('daily: a guest plays it and can share', {}, async page => {
         await go(page, '#daily'); await page.click('text=Play today'); await page.waitForSelector('#opts');
         for (let i = 0; i < 10; i++) await answerName(page);
@@ -165,7 +174,7 @@ async function run(engine) {
       await check('sign-in chooser opens, closes with Escape and gives focus back', {}, async page => {
         await go(page, '#home'); await page.locator('#who [data-signin]').click(); await page.waitForSelector('#signOv.on');
         await page.keyboard.press('Escape'); assert.equal(await page.locator('#signOv.on').count(), 0);
-        assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-signin') || document.activeElement === document.body));
+        assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-signin')));
       });
       await check('a failed start offers another go', {}, async page => {
         let down = true;

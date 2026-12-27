@@ -91,14 +91,17 @@ const hex = c => [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
 const dist = (a, b) => { const [x, y] = [hex(a), hex(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 const colours = f => parse(f.stripes).map(([c]) => c);
 
-// Build the full private state of a new run.
-export function newRunState(q, diffId) {
+// A signed-in player's own quiz: the flags they miss most (see src/mastery.js). No points, no boards.
+export const TRICKY = { id: 'tricky', mode: 'name', set: 'all', count: 10, title: 'Your tricky flags' };
+
+// Build the full private state of a new run. `only` picks the flags to ask about, by id.
+export function newRunState(q, diffId, only) {
   const d = diffOf(diffId);
   const pool = poolFor(q, d);
-  let order = shuffle(pool);
+  let order = shuffle(only ? pool.filter(f => only.includes(f.id)) : pool);
   const count = q.mode === 'colour' ? d.colourCount : q.count;
   if (count) order = order.slice(0, count);
-  const st = { mode: q.mode, diff: d.id, maxTries: d.tries, i: 0, tries: 0, firstTry: 0, misses: 0, times: [], qs: [] };
+  const st = { mode: q.mode, diff: d.id, maxTries: d.tries, i: 0, tries: 0, firstTry: 0, misses: 0, times: [], qs: [], res: [] };   // res[i]: misses on question i
   if (q.mode === 'find') {
     st.tokens = Object.fromEntries(pool.map(f => [f.id, tok()]));
     st.board = shuffle(pool).map(f => f.id);
