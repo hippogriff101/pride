@@ -135,7 +135,9 @@ async function run(engine) {
         await page.fill('#guess', 'zzzz'); await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.getElementById('msg').textContent.includes('left'));
         await page.click('#skip'); await page.waitForFunction(() => document.getElementById('msg').textContent.includes('It was'));
+        await page.evaluate(() => { document.getElementById('guess').first = true; });
         await page.waitForFunction(() => document.getElementById('sProg').textContent.startsWith('1/') && document.getElementById('guess').value === '');
+        assert.ok(await page.evaluate(() => document.getElementById('guess').first && document.activeElement.id === 'guess'), 'the same box, still focused');
       });
       await check('colour builder: fill, check and skip', {}, async page => {
         await go(page, '#play/colour-builder/easy'); await page.waitForSelector('#pal');
@@ -156,6 +158,68 @@ async function run(engine) {
         await page.waitForFunction(() => document.getElementById('sProg').textContent.startsWith('1/'), null, { timeout: 8000 });
         await page.waitForTimeout(1800);
         assert.match(await prog(page), /^1\//); assert.equal(await page.locator('#net').isHidden(), true);
+      });
+      await check('Back after a run never starts another one', {}, async page => {
+        let started = 0; page.on('request', r => { if (r.method() === 'POST' && /\/api\/(runs|daily)$/.test(r.url())) started++; });
+        await go(page, '#home'); await page.evaluate(() => { location.hash = '#quiz/sprint-10'; }); await page.click('#qStart'); await page.waitForSelector('#opts');
+        for (let i = 0; i < 10; i++) await answerName(page);
+        await finished(page); assert.equal(started, 1);
+        await page.goBack(); await page.waitForSelector('#v-quiz:not([hidden])'); assert.equal(await page.locator('#ov.on').count(), 0);
+        await page.click('#qStart'); await page.waitForSelector('#opts'); await page.click('#quit'); await page.click('#quit'); await page.waitForSelector('#v-quiz:not([hidden])');
+        await page.goBack(); await page.waitForTimeout(200); assert.equal(started, 2);
+      });
+      const wideName = await player('WWWWMMMM' + tag.slice(-10)), late = await player('late_' + tag);
+      await check('Home holds still while its cards load, and catches up after a run', { cookie: late }, async page => {
+        const slow = ms => async r => { await new Promise(k => setTimeout(k, ms)); await r.continue(); };
+        await page.route(/leaderboard\/week|me\/flags/, slow(700)); await go(page, '#home');
+        const top = () => page.evaluate(() => document.querySelector('#groups .qc').getBoundingClientRect().top + scrollY), before = await top();
+        await page.waitForTimeout(1500); const moved = Math.abs(await top() - before);
+        assert.ok(moved < 30, `the first quiz moved ${moved}px`);
+        await page.route('**/api/me', slow(700));
+        await page.evaluate(() => { location.hash = '#play/daily'; }); await page.waitForSelector('#opts');
+        for (let i = 0; i < 10; i++) await answerName(page);
+        await finished(page); await page.evaluate(() => { location.hash = '#home'; });
+        await page.waitForFunction(() => document.querySelector('#dailyCard .egrid'));   // played, not "Play"
+      });
+      await check('daily results and a very wide name fit narrow phones', { cookie: wideName }, async page => {
+        await go(page, '#play/daily'); await page.waitForSelector('#opts');
+        for (let i = 0; i < 10; i++) await answerName(page);
+        await finished(page);
+        for (const width of [320, 360, 375, 390]) {
+          await page.setViewportSize({ width, height: 700 });
+          const over = await page.evaluate(() => { const s = document.getElementById('sheet'); return s.scrollWidth - s.clientWidth; });
+          assert.ok(over <= 0, `results are ${over}px too wide at ${width}`);
+        }
+        for (const h of ['#boards/week', '#boards/points', '#me']) {
+          await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(500);
+          for (const width of [320, 375, 390]) {
+            await page.setViewportSize({ width, height: 700 });
+            const over = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main > section:not([hidden]) :is(table, .big-name), #who')].filter(e => !e.closest('[role=region]')).map(e => e.getBoundingClientRect().right)) - innerWidth);
+            assert.ok(over <= 0, `${h} runs ${over}px off a ${width}px screen`);
+          }
+        }
+      });
+      await check('a tapped reminder waits for the quiz to finish', {}, async page => {
+        const tap = () => page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { open: '#daily' } })));
+        await go(page, '#play/sprint-10/medium'); await page.waitForSelector('#opts'); await tap();
+        await page.waitForFunction(() => document.getElementById('net').textContent.includes('daily')); assert.ok(await page.locator('#opts').isVisible());
+        await go(page, '#home'); await tap(); await page.waitForSelector('#v-daily:not([hidden])');
+      });
+      await check('the answer is outlined with motion turned off', {}, async page => {
+        await go(page, '#play/find-c/hard'); await page.waitForSelector('#board');
+        const name = await page.locator('#askName').textContent();
+        for (let k = 0; k < 4 && !await page.locator('.card.hint').count(); k++) {
+          await Promise.all([page.waitForResponse(r => r.url().includes('/answer')), page.locator('.card:not(.done)').nth(k).click()]); await page.waitForTimeout(60);
+          if (await page.locator('#askName').textContent() !== name) return;   // guessed it
+        }
+        assert.match(await page.locator('.card.hint').evaluate(e => getComputedStyle(e).boxShadow), /5px/);
+      });
+      await check('Back works between leaderboards, and closes the sign-in box', {}, async page => {
+        await go(page, '#boards'); const on = t => page.waitForFunction(t => document.querySelector('#bTab [aria-pressed=true]')?.textContent === t, t, { timeout: 5000 });
+        await on('This week'); await page.click('#bTabPoints'); await on('All time');
+        await page.click('#bTab [data-t=quiz]'); await on('By quiz'); await page.goBack(); await on('All time');
+        await page.reload(); await page.waitForFunction(() => !document.getElementById('boot')); await on('All time');
+        await page.locator('#who [data-signin]').click(); await page.goBack(); await page.waitForFunction(() => !document.querySelector('.ov.on'));
       });
       await check('leaving in the middle of an answer leaves cleanly', {}, async page => {
         await go(page, '#play/type-all/easy'); await page.waitForSelector('#guess');

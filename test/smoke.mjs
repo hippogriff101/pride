@@ -354,6 +354,11 @@ check('reminders: sent once, only to players who asked, are around and have not 
     const tag = Date.now().toString(36), sub = (p, path, extra = {}) => api('/api/me/push', { method: 'POST', as: p.as, body: { endpoint: FAKE + '/push/' + path, keys: goodKeys(), tz: 'Europe/London', ...extra } });
     const a = await signedIn(db, 'pa_' + tag, false), played = await signedIn(db, 'pp_' + tag, false), away = await signedIn(db, 'pw_' + tag, false), gone = await signedIn(db, 'pg_' + tag, false);
     await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date)`, [played.id]);
+    // Signing out takes that device's reminders with it.
+    const leaver = await signedIn(db, 'po_' + tag, false); await sub(leaver, tag + '/leaver');
+    const left = () => db.query('SELECT 1 FROM push_subs WHERE user_id = $1', [leaver.id]).then(r => r.rowCount);
+    assert.equal(await left(), 1); await api('/auth/logout', { method: 'POST', as: leaver.as, body: { endpoint: (await db.query('SELECT endpoint FROM push_subs WHERE user_id = $1', [leaver.id])).rows[0].endpoint } });
+    assert.equal(await left(), 0);
     // Played today where they live, though it was the last UTC day's daily, like a lunchtime game in New York.
     const abroad = await signedIn(db, 'pn_' + tag, false);
     await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date - 1)`, [abroad.id]);
