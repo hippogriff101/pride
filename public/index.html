@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pride flag quiz</title>
 <meta name="description" content="A Seterra-style quiz for LGBTQ+ pride flags. Find, name, type and rebuild flags on easy, medium or hard, chase speedruns and climb the Hack Club leaderboard.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Pride flag quiz">
+<meta property="og:title" content="How many pride flags can you name?"><meta property="og:description" content="A new challenge every day. Free, no ads, no account needed.">
+<meta property="og:url" content="https://pride.yershon.dev/"><meta property="og:image" content="https://pride.yershon.dev/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="How many pride flags can you name? Six pride flags in a row."><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f2fb" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#170f20" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-180.png"><meta name="apple-mobile-web-app-title" content="Pride quiz">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
 <link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -157,6 +163,7 @@ body.locked{overflow:hidden}
         <p class="muted" style="margin:0">Ten flags, the same for everyone today. Name each one from four choices. You get one go, and your score is how many you get right first time, with time as the tie-breaker.</p>
         <div id="dStatus" style="margin-top:16px"></div>
         <p class="muted" style="margin:14px 0 0;font-size:14px" data-countdown></p>
+        <div id="dRemind"></div>
         <div id="dStreak"></div>
       </div>
       <div>
@@ -412,6 +419,7 @@ body.locked{overflow:hidden}
       <p class="muted" style="margin:0">3 to 20 letters, numbers, _ or -. You can change it once a week.</p>
     </form>
     <div class="panel" id="mIds" style="margin-top:12px"></div>
+    <div class="panel" id="mRemind" hidden style="margin-top:12px"></div>
     <div class="panel" id="mNotify" hidden style="margin-top:12px"></div>
     <div class="panel invite" id="mInvite" hidden style="margin-top:12px"></div>
     <div id="mBadges"></div>
@@ -541,7 +549,7 @@ async function loadMe(got) {
 
 document.addEventListener('click', async e => {
   if (!e.target.closest('[data-logout]')) return;
-  try { await api('/auth/logout', {}); location.href = '/'; } catch (err) { say(err.message, 4000); }
+  try { await pushOff().catch(() => {}); await api('/auth/logout', {}); location.href = '/'; } catch (err) { say(err.message, 4000); }
 });
 
 // ---------- dialogs ----------
@@ -670,6 +678,50 @@ function renderStreak(d) {
     <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span aria-hidden="true">${x}</span>`).join('')}${cells}</div>
     <p class="muted" style="font-size:14px;margin:10px 0 0">Every ${d.freezeEvery} days in a row earns a freeze (up to ${d.freezeMax}). Miss a day and one is used for you, so your streak carries on.</p>`;
 }
+// ---------- REMINDERS AND INSTALLING ----------
+// Nothing is asked for until the player presses the button.
+let installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = false; }); });
+addEventListener('appinstalled', () => { installer = null; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = true; }); });
+const worker = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushable = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
+const thisSub = async () => (await worker)?.pushManager?.getSubscription().catch(() => null) || null;
+async function pushOn(key) {
+  const reg = await worker; if (!reg) throw new Error("Notifications aren't available in this browser window.");
+  if (await Notification.requestPermission() !== 'granted') throw new Error("Notifications are blocked. Allow them for this site in your browser's settings, then try again.");
+  await navigator.serviceWorker.ready;
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+  let sub;
+  try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }); }
+  catch (e) {
+    const old = await reg.pushManager.getSubscription(); if (!old) throw new Error("This browser couldn't set up notifications.");
+    await old.unsubscribe(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });   // made with an older key
+  }
+  await api('/api/me/push', { ...sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+}
+async function pushOff() { const sub = await thisSub(); if (!sub) return; await api('/api/me/push/off', { endpoint: sub.endpoint }); await sub.unsubscribe().catch(() => {}); }
+// quiet: on the Daily page, where it disappears once it's on.
+async function renderRemind(el, quiet) {
+  const info = ME?.username && FLAGS.push ? await api('/api/me/push').catch(() => null) : null;
+  const sub = info?.available && pushable() ? await thisSub() : null, on = !!sub && info.endpoints.includes(sub.endpoint);
+  const install = `<button class="btn" data-install${installer ? '' : ' hidden'}>Install the app</button>`;
+  if (!info?.available || (quiet && on)) { el.innerHTML = ''; el.hidden = !quiet; return; }
+  el.hidden = false;
+  const why = 'One notification at about 6pm your time, only on days you haven\'t played yet. It stops by itself if you\'re away for a week.';
+  el.innerHTML = (quiet ? '<h2>Never miss a day</h2>' : '<h2 style="margin:0 0 6px">Daily reminder</h2>') + (pushable()
+    ? `<p class="muted" style="margin:0 0 10px">${on ? 'On for this device. ' : ''}${why}</p><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn" data-remind>${on ? 'Turn off reminders' : 'Remind me'}</button>${install}</div>`
+    : isApple && !installed() ? `<p class="muted" style="margin:0">To get a daily reminder on this device, add the quiz to your Home Screen: tap <b>Share</b>, then <b>Add to Home Screen</b>, and open it from there.</p>`
+    : `<p class="muted" style="margin:0">This browser can't show notifications.</p>`) + '<p class="ucheck no" role="status"></p>';
+  const b = el.querySelector('[data-remind]');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { if (on) await pushOff(); else await pushOn(info.key); await renderRemind(el, quiet); say(on ? 'Reminders are off.' : "Reminders are on. We'll only nudge you if you haven't played.", 5000); }
+    catch (e) { b.disabled = false; el.querySelector('.ucheck').textContent = e.message; }
+  };
+}
+document.addEventListener('click', async e => { if (!e.target.closest('[data-install]') || !installer) return; const i = installer; installer = null; await i.prompt(); });
 async function renderDaily() {
   await loadMe().catch(() => {});
   const d = DAILY;
@@ -685,7 +737,7 @@ async function renderDaily() {
     <div class="startrow" style="margin-top:6px"><a class="btn pri big" href="#play/daily">${d.active ? 'Carry on' : "Play today's daily"}</a></div>
     ${!ME ? `<p class="muted">Playing as a guest? <a href="#" data-signin>Sign in</a> today and your result goes on the board too.</p>` : ''}`;
   $('dStatus').innerHTML = html;
-  renderStreak(d);
+  renderStreak(d); renderRemind($('dRemind'), true);
   tickCountdown();
   if (!FLAGS.leaderboards) { $('dBoard').innerHTML = '<div class="empty">Leaderboards are switched off right now.</div>'; return; }
   $('dBoard').innerHTML = '<p class="muted">Loading…</p>';
@@ -1053,7 +1105,7 @@ async function renderMe() {
   $('mEdit').disabled = !ME.canChangeUsername;
   $('mEdit').textContent = ME.canChangeUsername ? 'Change username' : FLAGS.username_changes ? `You can change it again on ${new Date(ME.nextUsernameChange).toLocaleDateString()}` : 'Username changes are off';
   renderInvite();
-  renderNotify();
+  renderNotify(); renderRemind($('mRemind'), false);
   renderBadges();
   const linkedN = IDS.filter(i => i.linked).length;
   $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.${LINKB?.on && !LINKB.earned && IDS.filter(i => i.available).length > 1 ? ` <b style="color:var(--acc)">Connect both for +${LINKB.amount} bonus points.</b>` : LINKB?.earned ? ` <span style="color:var(--okt)">+${LINKB.amount} bonus earned for connecting both.</span>` : ''}</p>` +

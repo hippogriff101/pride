@@ -37,7 +37,7 @@ async function run(engine) {
   const browser = await playwright[engine].launch(), tag = engine.slice(0, 2) + Date.now().toString(36), out = [];
   const check = async (name, opts, fn) => {
     ran++;
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', ...opts });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block', ...opts });   // the worker hides requests from page.route
     if (opts.cookie) await ctx.addCookies([opts.cookie]);
     ctx.setDefaultTimeout(10000);
     const page = await ctx.newPage(), errors = [];
@@ -181,6 +181,24 @@ async function run(engine) {
         await go(page, '#home'); await page.locator('#who [data-signin]').click(); await page.waitForSelector('#signOv.on');
         await page.keyboard.press('Escape'); assert.equal(await page.locator('#signOv.on').count(), 0);
         assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-signin')));
+      });
+      await check('reminders can be switched on and off', { cookie: await player('rm_' + tag) }, async page => {
+        // Test browsers have no push service, so that part is made up. What the server does with it is in test/smoke.mjs.
+        await page.addInitScript(() => {
+          let sub = null; const make = () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/test-' + location.port + Math.random(), toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) } }; }, unsubscribe: async () => { sub = null; return true; } });
+          const pm = { getSubscription: async () => sub, subscribe: async () => (sub = make()) };
+          window.PushManager = window.PushManager || function () {}; window.Notification = Object.assign(function () {}, { requestPermission: async () => 'granted', permission: 'default' });
+          Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => ({ pushManager: pm }), ready: Promise.resolve(), getRegistration: async () => null } });
+        });
+        await go(page, '#daily'); await page.click('#dRemind [data-remind]'); await page.waitForFunction(() => document.getElementById('dRemind').textContent === '');
+        await page.evaluate(() => { location.hash = '#me'; }); await page.click('#mRemind [data-remind]:has-text("Turn off")');
+        await page.waitForSelector('#mRemind [data-remind]:has-text("Remind me")');
+      });
+      if (engine === 'chromium') await check('offline: a friendly page, then straight back', { serviceWorkers: 'allow' }, async (page, ctx) => {
+        await go(page, '#home'); await page.waitForFunction(() => navigator.serviceWorker.controller);
+        await ctx.setOffline(true); await page.reload(); assert.match(await page.locator('h1').textContent(), /offline/);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${engine}-offline.png` });
+        await ctx.setOffline(false); await page.waitForSelector('#groups .qc');
       });
       await check('a failed start offers another go', {}, async page => {
         let down = true;

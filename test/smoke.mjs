@@ -21,6 +21,7 @@ const FAKE_PORT = PORT - 1, FAKE = `http://localhost:${FAKE_PORT}`;
 const ADMIN_CHANNEL = 'C0ADMINTEST', SLACK_MEMBER = 'U0TESTER123';
 const posts = [];   // every chat.postMessage the server made: { channel, text, blocks, auth }
 const views = [];   // every Home tab it published: { user_id, view }
+const pushes = [];   // every browser notification it sent
 const responses = [];   // every message it rewrote after a button press
 http.createServer((req, res) => {
   let raw = '';
@@ -36,6 +37,7 @@ http.createServer((req, res) => {
     }
     if (path === '/slack/views.publish') { views.push(body); return send({ ok: true }); }
     if (path.startsWith('/slack/response/')) { responses.push(body); return send({ ok: true }); }
+    if (path.startsWith('/push/')) { pushes.push({ path, headers: req.headers, bytes: Buffer.byteLength(raw) }); res.writeHead(path.endsWith('/gone') ? 410 : 201); return res.end(); }
     // Sign-in: the code becomes the access token, and the token becomes the player's identity.
     if (path === '/hca/oauth/token') return send({ access_token: body.code });
     if (path === '/hca/api/v1/me') {
@@ -65,7 +67,7 @@ const adminPosts = kind => posts.filter(p => p.channel === ADMIN_CHANNEL && p.te
 
 function boot(extra = {}) {
   const proc = spawn(process.execPath, ['src/server.js'], {
-    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, BOARD_CACHE_MS: '0', ...extra }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, BOARD_CACHE_MS: '0', PUSH_TEST_ORIGIN: FAKE, TEST_EVENING_NOW: '1', ...extra }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
   proc.stdout.on('data', d => { log += d; });
@@ -331,6 +333,34 @@ check('badges come from what a player has done', async () => {
     await add('find-all', 'find', 'hard', 100, 90000); await add('type-all', 'type', 'easy', 10, 90000); await add('colour-builder', 'colour', 'easy', 10, 90000);
     for (const ago of [2, 3, 4]) await add('daily', 'name', 'medium', 90, 30000, ago);
     assert.deepEqual(await got(), ['first', 'perfect', 'explorer', 'hard', 'quick', 'streak3']);
+  });
+});
+check('app files: manifest, icons, service worker, link preview', async () => {
+  const m = await (await fetch(BASE + '/app.webmanifest')).json();
+  for (const p of [...m.icons.map(i => i.src), '/icons/apple-180.png', '/icons/badge-96.png', '/og.png', '/sw.js', '/offline']) assert.equal((await fetch(BASE + p)).status, 200, p);
+  assert.match((await fetch(BASE + '/sw.js')).headers.get('content-type'), /javascript/);
+});
+check('reminders: sent once, only to players who asked, are around and have not played', async () => {
+  const { goodKeys } = await import('./push-keys.mjs');
+  assert.equal((await api('/api/me/push')).status, 401);
+  await withDb(async db => {
+    const tag = Date.now().toString(36), sub = (p, path, extra = {}) => api('/api/me/push', { method: 'POST', as: p.as, body: { endpoint: FAKE + '/push/' + path, keys: goodKeys(), tz: 'Europe/London', ...extra } });
+    const a = await signedIn(db, 'pa_' + tag, false), played = await signedIn(db, 'pp_' + tag, false), away = await signedIn(db, 'pw_' + tag, false), gone = await signedIn(db, 'pg_' + tag, false);
+    await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date)`, [played.id]);
+    const bad = await api('/api/me/push', { method: 'POST', as: a.as, body: { endpoint: 'https://example.com/x', keys: goodKeys() } }); assert.equal(bad.status, 400, 'only real push services');
+    assert.equal((await sub(a, 'x', { keys: { p256dh: 'no', auth: 'no' } })).status, 400);
+    // Subscribing counts as being around today, so this one is moved to last month straight after, before it's due.
+    const ins = (u, path) => db.query(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth) VALUES ($1, $2, $3, $4)`, [FAKE + '/push/' + path, u.id, goodKeys().p256dh, goodKeys().auth]);
+    await db.query('DELETE FROM active_days WHERE user_id = $1', [away.id]); await ins(away, tag + '/away');
+    assert.equal((await sub(played, tag + '/played')).status, 200); assert.equal((await sub(gone, tag + '/gone')).status, 200); assert.equal((await sub(a, tag + '/a', { tz: 'Not/AZone' })).status, 200);
+    assert.equal((await api('/api/me/push', { as: a.as })).json.endpoints.length, 1);
+    const mine = () => pushes.filter(p => p.path.includes(tag)).map(p => p.path.split('/').pop()).sort();
+    await until(() => mine().length >= 2); await new Promise(r => setTimeout(r, 1200));
+    assert.deepEqual(mine(), ['a', 'gone'], 'one each, and nobody else');
+    const sent = pushes.find(p => p.path.endsWith(tag + '/a')); assert.match(sent.headers.authorization, /^vapid t=/); assert.equal(sent.headers['content-encoding'], 'aes128gcm'); assert.ok(sent.bytes > 100);
+    assert.equal((await db.query('SELECT 1 FROM push_subs WHERE user_id = $1', [gone.id])).rowCount, 0, 'an expired one is forgotten');
+    await api('/api/me/push/off', { method: 'POST', as: a.as, body: { endpoint: FAKE + '/push/' + tag + '/a' } });
+    assert.equal((await api('/api/me/push', { as: a.as })).json.endpoints.length, 0);
   });
 });
 check('daily leaderboard responds', async () => {
