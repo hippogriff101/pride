@@ -1215,7 +1215,26 @@ setInterval(() => {
     }
   }
 }
-await q(SCHEMA);
+// Each statement runs on its own, so locks are held for a moment instead of for the whole update. All
+// together, a new version starting while the old one was busy could deadlock with it and crash. The
+// advisory lock makes servers that start at the same time take turns.
+{
+  const cx = await db.connect();
+  try {
+    await cx.query('SELECT pg_advisory_lock(7743)');
+    for (const sql of SCHEMA.split(/;[ \t]*\r?\n/).filter(s => s.replace(/--.*/g, '').trim())) {
+      for (let attempt = 1; ; attempt++) {
+        try { await cx.query(sql); break; }
+        catch (e) {
+          if (e.code !== '40P01' || attempt === 8) throw e;   // 40P01: deadlock detected
+          console.error(`schema update hit a deadlock, trying again (${attempt})`);
+          await new Promise(r => setTimeout(r, 200 * attempt));
+        }
+      }
+    }
+    await cx.query('SELECT pg_advisory_unlock(7743)');
+  } finally { cx.release(); }
+}
 // Re-score finished runs whenever the points formula changes.
 {
   // Daily runs never earn points, so they're left out.

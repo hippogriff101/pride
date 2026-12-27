@@ -1,4 +1,5 @@
 // Runs on every boot. Only ever add to this; never drop or rename.
+// It's run one statement at a time, split where a line ends in a semicolon, so don't end a comment line with one.
 export const SCHEMA = `
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
