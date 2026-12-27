@@ -162,7 +162,7 @@ A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). Wit
 
 There are two Slack apps, so staging never posts as the real bot: `slack/manifest.staging.yaml` and `slack/manifest.production.yaml`.
 
-1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From a manifest**, pick the Hack Club workspace and paste the manifest in.
+1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From a manifest**, pick the Hack Club workspace and paste the manifest in. Then add the logo: a manifest can't carry one, so upload `public/icons/maskable-512.png` (the favicon) under **Basic Information** → **Display Information** → **App icon**.
 2. Copy the **Signing Secret** from **Basic Information** into `SLACK_SIGNING_SECRET` on that deployment and redeploy. Until then Slack shows the manifest's event URL as unverified, because the quiz can't answer Slack's check without the secret. Once it's deployed, open **Event Subscriptions** and press **Retry** next to the request URL (or save the manifest again).
 3. **Install to workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions** into `SLACK_BOT_TOKEN` on that deployment.
 4. Make a private channel for each environment, invite the bot (`/invite @Pride Quiz`), and put the channel's ID (`C…`, from the channel's details) in `SLACK_ADMIN_CHANNEL`.

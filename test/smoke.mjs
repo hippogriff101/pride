@@ -355,7 +355,7 @@ check('reminders: sent once, only to players who asked, are around and have not 
     const a = await signedIn(db, 'pa_' + tag, false), played = await signedIn(db, 'pp_' + tag, false), away = await signedIn(db, 'pw_' + tag, false), gone = await signedIn(db, 'pg_' + tag, false);
     await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, daily_day) VALUES ($1, 'daily', 'k', '{}', 'finished', now(), (now() AT TIME ZONE 'UTC')::date)`, [played.id]);
     // Signing out takes that device's reminders with it.
-    const leaver = await signedIn(db, 'po_' + tag, false); await sub(leaver, tag + '/leaver');
+    const leaver = await signedIn(db, 'po_' + tag, false); await sub(leaver, tag + '/leaver');   // may get a reminder first, so it is left out of the count below
     const left = () => db.query('SELECT 1 FROM push_subs WHERE user_id = $1', [leaver.id]).then(r => r.rowCount);
     assert.equal(await left(), 1); await api('/auth/logout', { method: 'POST', as: leaver.as, body: { endpoint: (await db.query('SELECT endpoint FROM push_subs WHERE user_id = $1', [leaver.id])).rows[0].endpoint } });
     assert.equal(await left(), 0);
@@ -370,7 +370,7 @@ check('reminders: sent once, only to players who asked, are around and have not 
     await db.query('DELETE FROM active_days WHERE user_id = $1', [away.id]); await ins(away, tag + '/away');
     assert.equal((await sub(played, tag + '/played')).status, 200); assert.equal((await sub(gone, tag + '/gone')).status, 200); assert.equal((await sub(a, tag + '/a', { tz: 'Not/AZone' })).status, 200);
     assert.equal((await api('/api/me/push', { as: a.as })).json.endpoints.length, 1);
-    const mine = () => pushes.filter(p => p.path.includes(tag)).map(p => p.path.split('/').pop()).sort();
+    const mine = () => pushes.filter(p => p.path.includes(tag) && !p.path.endsWith('leaver')).map(p => p.path.split('/').pop()).sort();
     await until(() => mine().length >= 2); await new Promise(r => setTimeout(r, 1200));
     assert.deepEqual(mine(), ['a', 'gone'], 'one each, and nobody else');
     const sent = pushes.find(p => p.path.endsWith(tag + '/a')); assert.match(sent.headers.authorization, /^vapid t=/); assert.equal(sent.headers['content-encoding'], 'aes128gcm'); assert.ok(sent.bytes > 100);
@@ -396,8 +396,9 @@ check('leaderboards tag admins', async () => {
     const add = async (name, admin) => (await db.query(
       `INSERT INTO users (display_name, username, is_admin) VALUES ($1, $1, $2) RETURNING id`, [name, admin])).rows[0].id;
     const adminId = await add('a_' + tag, true), playerId = await add('p_' + tag, false);
-    for (const id of [adminId, playerId]) await db.query(`INSERT INTO bonus_points (user_id, amount, reason) VALUES ($1, 5, 'test')`, [id]);
+    for (const id of [adminId, playerId]) await db.query(`INSERT INTO bonus_points (user_id, amount, reason) VALUES ($1, 500, 'test')`, [id]);   // enough to be in the top 50 of a database that has been used before
     const rows = (await api('/api/leaderboard/points')).json;
+    await db.query('DELETE FROM bonus_points WHERE user_id = ANY($1)', [[adminId, playerId]]);
     assert.equal(rows.find(r => r.name === 'a_' + tag)?.admin, true, 'admin should be tagged');
     assert.equal(rows.find(r => r.name === 'p_' + tag)?.admin, false, 'player should not be tagged');
   } finally { await db.end(); }
