@@ -35,6 +35,7 @@ The rest of this README covers how it works, for players who want the details an
 - **Type the name**: no choices, typo-tolerant, with common short names accepted (e.g. "enby", "ace", "mlm")
 - **Quick 10-flag sprint**: 10 random flags, built for speedruns
 - **Colour builder**: rebuild 10 flags stripe by stripe from a palette
+- **Badges** on My scores, worked out from finished runs (`src/badges.js`, `GET /api/me/badges`, the `badges` flag).
 - **Your tricky flags**: 10 flags picked for you, the ones you miss most first. It earns no points. A flag is *known* once you get it right first time, three times running (`src/mastery.js`). The `quiz_tricky` flag controls both.
 - **Daily challenge**: 10 name-the-flag questions, the same for everyone each day (see below)
 

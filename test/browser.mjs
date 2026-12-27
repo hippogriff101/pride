@@ -88,8 +88,10 @@ async function run(engine) {
       await check('name quiz: play a sprint, then play again', { cookie: await player('sp_' + tag) }, async page => {
         await go(page, '#quiz/sprint-10'); await page.click('#qStart'); await page.waitForSelector('#opts');
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${engine}-play-name.png` });
+        // These answers are too fast to count, so the badge it would have earned is made up here.
+        await page.route('**/api/me/badges', r => r.fulfill({ json: [{ key: 'first', icon: '🌱', name: 'First steps', how: 'Finish your first quiz', need: 1, have: 1, got: true }] }));
         for (let i = 0; i < 10; i++) await answerName(page);
-        await finished(page);
+        await finished(page); await page.waitForSelector('#ov .newbadge');
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${engine}-result.png` });
         assert.ok(await page.evaluate(() => document.getElementById('ov').contains(document.activeElement)), 'focus is in the result');
         for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => document.getElementById('ov').contains(document.activeElement)), 'Tab stays in the result'); }

@@ -319,6 +319,20 @@ check('a guest who signs in keeps their runs, once, with the right key', async (
     await api('/api/me', { as: a.as }); assert.ok(await left() > 29);
   });
 });
+check('badges come from what a player has done', async () => {
+  assert.equal((await api('/api/me/badges')).status, 401);
+  await withDb(async db => {
+    const p = await signedIn(db, 'bd_' + Date.now().toString(36), false), got = async () => (await api('/api/me/badges', { as: p.as })).json.filter(b => b.got).map(b => b.key);
+    const add = (quiz, mode, diff, score, ms, ago = null, flagged = false) => db.query(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, status, finished_at, score, duration_ms, points_v, flagged, daily_day)
+      VALUES ($1, $2, $3, 'k', $4, 'finished', now(), $5, $6, 99, $7, (now() AT TIME ZONE 'UTC')::date - $8::int)`, [p.id, quiz, diff, { mode }, score, ms, flagged, ago]);
+    assert.deepEqual(await got(), []);
+    await add('sprint-10', 'name', 'medium', 100, 9000, null, true); assert.deepEqual(await got(), [], 'a held run earns nothing');
+    await add('sprint-10', 'name', 'medium', 100, 25000); assert.deepEqual(await got(), ['first', 'perfect', 'quick']);
+    await add('find-all', 'find', 'hard', 100, 90000); await add('type-all', 'type', 'easy', 10, 90000); await add('colour-builder', 'colour', 'easy', 10, 90000);
+    for (const ago of [2, 3, 4]) await add('daily', 'name', 'medium', 90, 30000, ago);
+    assert.deepEqual(await got(), ['first', 'perfect', 'explorer', 'hard', 'quick', 'streak3']);
+  });
+});
 check('daily leaderboard responds', async () => {
   const r = await api('/api/leaderboard/daily'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.json.rows));
   assert.equal((await api('/api/leaderboard/daily?day=nonsense')).status, 200);
