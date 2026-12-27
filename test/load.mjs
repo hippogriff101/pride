@@ -49,7 +49,7 @@ async function player(n) {
     q = r.question;
   }
   await Promise.all([hit('badges', '/api/me/badges', sid), hit('me', '/api/me', sid), hit('daily', '/api/daily', sid)]);
-  await hit('points board', '/api/leaderboard/points', sid);
+  await Promise.all([hit('points board', '/api/leaderboard/points', sid), hit('my place', '/api/me/standing', sid)]);
 }
 const t0 = performance.now();
 await Promise.race([Promise.all(Array.from({ length: N }, (_, i) => player(i + 1))), stall, new Promise(r => setTimeout(r, LIMIT_MS))]);

@@ -168,6 +168,15 @@ CREATE INDEX IF NOT EXISTS runs_points ON runs (user_id, quiz_id, points DESC) I
 CREATE INDEX IF NOT EXISTS runs_active ON runs (started_at) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS runs_finished ON runs (finished_at) WHERE status = 'finished';
 
+-- Every page load counts the friends a player invited.
+CREATE INDEX IF NOT EXISTS users_referred_by ON users (referred_by) WHERE referred_by IS NOT NULL;
+
+-- Which guest browser a run came from (hashed), so only a guest's first daily can move to their account.
+-- This and the network hash are cleared from unclaimed guest runs after a day.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS guest_key text;
+CREATE INDEX IF NOT EXISTS runs_guest_daily ON runs (guest_key, daily_day) WHERE guest_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runs_guest_tidy ON runs (started_at) WHERE user_id IS NULL AND ip_hash IS NOT NULL;
+
 -- Things the server makes for itself, like the keys that sign browser notifications.
 CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL);
 -- Browsers that asked for the daily reminder. tz is the player's time zone, so it arrives in their evening.
