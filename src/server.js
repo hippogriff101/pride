@@ -4,7 +4,8 @@ import { compress } from 'hono/compress';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import pg from 'pg';
 import crypto from 'node:crypto';
-import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf, DAILY, dailyNumber, newDailyState } from './quiz.js';
+import { QUIZZES, quizById, newRunState, publicStart, publicQuestion, isCorrect, minHumanMs, revealFor, flagName, DIFFS, diffOf, DAILY, dailyNumber, newDailyState, TRICKY, FLAGS, svg } from './quiz.js';
+import { flagStats, trickyFlags, KNOWN_AFTER } from './mastery.js';
 import { FLAG_DEFS, loadFlags, resolveFlags, clearFlagCache, isAllowed, flagWarnings } from './flags.js';
 import { POINTS_VERSION, pointsFor, pointsBreakdown, REFERRAL, PRACTICE, practiceFor, LINK_BONUS } from './points.js';
 import { loadVersion } from './version.js';
@@ -133,6 +134,7 @@ app.use('*', async (c, next) => {
 app.use('*', async (c, next) => { c.set('flags', resolveFlags(await loadFlags(q), c.get('user'))); await next(); });
 const me = c => c.get('user');
 const flag = (c, key) => !!c.get('flags')[key];
+const SLUG = Object.fromEntries(GUIDE.map(g => [g.name, g.slug]));
 const NAME = `COALESCE(u.username, 'player' || u.id)`;
 const needUser = c => { const u = me(c); if (!u) return c.json({ error: 'Sign in first' }, 401); };
 const needAdmin = c => { const u = me(c); if (!u) return c.json({ error: 'Sign in first' }, 401); if (!u.is_admin) return c.json({ error: 'Admins only' }, 403); };
@@ -337,7 +339,7 @@ const meInfo = async c => {
   // All of these are independent, so they run side by side: this is the first thing every page load waits for.
   const [bests, ref, pt, ids, lb] = await Promise.all([
     q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
-      WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND daily_day IS NULL ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id]).then(r => r.rows),
+      WHERE user_id = $1 AND status = 'finished' AND NOT flagged AND daily_day IS NULL AND quiz_id <> 'tricky' ORDER BY quiz_id, difficulty, score DESC, duration_ms ASC`, [u.id]).then(r => r.rows),
     one(`SELECT
       (SELECT COUNT(*)::int FROM users WHERE referred_by = $1) AS joined,
       (SELECT COUNT(*)::int FROM users WHERE referred_by = $1 AND referral_rewarded) AS qualified,
@@ -438,6 +440,14 @@ const quizInfo = async c => {
 };
 app.get('/api/quizzes', async c => c.json(await quizInfo(c)));
 
+app.get('/api/me/flags', async c => {
+  const r = needUser(c); if (r) return r;
+  if (!flag(c, 'quiz_tricky')) return c.json({ error: 'Flag mastery is switched off right now.' }, 403);
+  const stats = await flagStats(q, me(c).id);
+  return c.json({ total: FLAGS.length, known: stats.filter(s => s.known).length, met: stats.filter(s => s.seen).length, missed: stats.filter(s => s.seen > s.right && !s.known).length, needed: KNOWN_AFTER,
+    flags: Object.fromEntries(FLAGS.map((f, i) => [SLUG[f.name], { seen: stats[i].seen, right: stats[i].right, streak: Math.min(KNOWN_AFTER, stats[i].streak), known: stats[i].known }])) });
+});
+
 app.get('/api/me/runs', async c => {
   const r = needUser(c); if (r) return r;
   const rows = (await q(`SELECT id, quiz_id, difficulty, score, duration_ms, points, practice, flagged, status, finished_at FROM runs
@@ -454,7 +464,7 @@ const BEST_PER_USER = `
 const pointsCte = () => `
     WITH best AS (
       SELECT DISTINCT ON (r.user_id, r.quiz_id) r.user_id, r.quiz_id, r.points
-      FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL
+      FROM runs r WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL AND r.quiz_id <> 'tricky'
       ORDER BY r.user_id, r.quiz_id, r.points DESC),
     quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
     practice AS (SELECT user_id, SUM(practice)::int AS pts FROM runs WHERE status = 'finished' AND NOT flagged AND user_id IS NOT NULL GROUP BY user_id),
@@ -481,7 +491,7 @@ app.get('/api/leaderboard/points', async c => {
 // `back` is how many weeks ago. Everyone who scored is in the list, so a player's own place is always known.
 const weekBoard = back => share('week:' + back, async () => (await q(`
   WITH span AS (SELECT (date_trunc('week', now() AT TIME ZONE 'UTC') - $1::int * interval '7 days') AT TIME ZONE 'UTC' AS a),
-    r AS (SELECT r.user_id, r.quiz_id, r.points, r.practice, r.finished_at FROM runs r, span WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL
+    r AS (SELECT r.user_id, r.quiz_id, r.points, r.practice, r.finished_at FROM runs r, span WHERE r.status = 'finished' AND NOT r.flagged AND r.user_id IS NOT NULL AND r.daily_day IS NULL AND r.quiz_id <> 'tricky'
       AND r.finished_at >= span.a AND r.finished_at < span.a + interval '7 days'),
     best AS (SELECT user_id, quiz_id, MAX(points) AS points FROM r GROUP BY user_id, quiz_id),
     totals AS (SELECT user_id, SUM(points)::int AS points, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
@@ -574,13 +584,15 @@ app.post('/api/runs', async c => {
   const u = me(c);
   const b = banned(c, u); if (b) return b;
   const { quizId, difficulty } = await c.req.json().catch(() => ({}));
-  const quiz = quizById(quizId); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
-  const d = diffOf(difficulty);
+  const tricky = quizId === TRICKY.id, quiz = tricky ? { ...TRICKY, flag: 'quiz_tricky' } : quizById(quizId); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
+  if (tricky && !u) return c.json({ error: 'Sign in, and the quiz learns which flags you find tricky.' }, 401);
+  const d = diffOf(tricky ? 'medium' : difficulty);
   const no = cantStart(c, u, quiz.flag); if (no) return no;
   if (d.id !== 'medium' && !flag(c, 'difficulty_' + d.id)) return c.json({ error: `${d.label} mode is switched off right now.` }, 403);
   const tm = tooMany(c, u); if (tm) return tm;
   await abandonActive(u);
-  const st = newRunState(quiz, d.id);
+  const st = newRunState(quiz, d.id, tricky ? trickyFlags(await flagStats(q, u.id)) : undefined);
+  if (tricky) st.tricky = true;
   st.shownAt = Date.now();
   const key = rid();
   const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -706,7 +718,7 @@ async function answer(c, body) {
       st.tries++;
       resp.tries = st.tries;
       if (st.tries >= maxTries) {
-        if (st.mode === 'type' || st.mode === 'colour') { resp.reveal = { name: flagName(st), ...revealFor(st) }; st.misses++; advance(); resp.skipped = true; }
+        if (st.mode === 'type' || st.mode === 'colour') { resp.reveal = { name: flagName(st), ...revealFor(st) }; st.misses++; if (st.res) st.res[st.i] = st.tries; advance(); resp.skipped = true; }
         else resp.reveal = revealFor(st);
       }
     }
@@ -719,11 +731,11 @@ async function answer(c, body) {
       const reasons = flag(c, 'anti_cheat') ? judge(st) : [];
       const score = Math.round(100 * st.firstTry / st.qs.length);
       // The daily has its own board and earns no points, so it can't be farmed or skew the points table.
-      const isDaily = !!st.daily;
+      const isDaily = !!st.daily, scored = !isDaily && !st.tricky;
       const breakdown = pointsBreakdown(st, duration);
-      const points = run.user_id && !isDaily ? breakdown.total : 0;
+      const points = run.user_id && scored ? breakdown.total : 0;
       let practice = 0, practiceLeft = null;
-      if (run.user_id && !isDaily) {
+      if (run.user_id && scored) {
         const t = await one(`SELECT
             COUNT(*) FILTER (WHERE quiz_id = $2 AND score >= $3)::int AS repeats,
             COALESCE(SUM(practice), 0)::int AS earned
@@ -732,7 +744,8 @@ async function answer(c, body) {
         practiceLeft = PRACTICE.dailyCap - t.earned - practice;
       }
       resp.done = true;
-      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id && !isDaily ? breakdown : null, referral: null, practice, practiceLeft,
+      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id && scored ? breakdown : null, scored,
+        missed: st.qs.map((x, i) => ({ f: FLAGS[x.f], tries: st.res?.[i] })).filter(x => x.tries > 0).map(({ f }) => ({ name: f.name, slug: SLUG[f.name], svg: svg(f) })), referral: null, practice, practiceLeft,
         flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty, previousBest: null, rank: null,
         daily: isDaily ? { day: st.daily, number: dailyNumber(st.daily), grid: st.res, maxTries: st.maxTries } : null };
       if (!await saveRun(run, st, resp, `, status = 'finished', finished_at = now(), duration_ms = $4, score = $5, points = $6, flagged = $7, flag_reason = $8, points_v = $9, practice = $10`,
@@ -746,7 +759,7 @@ async function answer(c, body) {
           daily.streak = await dailyStreak(run.user_id);
           if (!reasons.length) daily.rank = await dailyRank(st.daily, score, duration, run.user_id);
         }
-      } else if (run.user_id && !reasons.length) {
+      } else if (run.user_id && scored && !reasons.length) {
         pb = await one(`SELECT score, duration_ms FROM runs WHERE user_id = $1 AND quiz_id = $2 AND difficulty = $4 AND status = 'finished' AND NOT flagged AND id <> $3
           ORDER BY score DESC, duration_ms ASC LIMIT 1`, [run.user_id, run.quiz_id, run.id, run.difficulty]);
         // Rank by this player's best ever (this run or an earlier one) against everyone else's best.
@@ -1218,11 +1231,11 @@ setInterval(() => {
 await q(SCHEMA);
 // Re-score finished runs whenever the points formula changes.
 {
-  // Daily runs never earn points, so they're left out.
-  const stale = await one(`SELECT 1 AS x FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL AND daily_day IS NULL LIMIT 1`, [POINTS_VERSION]);
+  // Dailies and tricky-flags runs never earn points, so they're left out.
+  const stale = await one(`SELECT 1 AS x FROM runs WHERE status = 'finished' AND points_v < $1 AND user_id IS NOT NULL AND daily_day IS NULL AND quiz_id <> 'tricky' LIMIT 1`, [POINTS_VERSION]);
   // Practice depends on earlier runs the same day, so re-score everything in order.
   const old = stale ? (await q(`SELECT id, user_id, quiz_id, score, flagged, state, duration_ms, finished_at FROM runs
-    WHERE status = 'finished' AND user_id IS NOT NULL AND daily_day IS NULL ORDER BY finished_at`)).rows : [];
+    WHERE status = 'finished' AND user_id IS NOT NULL AND daily_day IS NULL AND quiz_id <> 'tricky' ORDER BY finished_at`)).rows : [];
   const repeats = new Map(), earned = new Map();
   for (const r of old) {
     const points = pointsFor(r.state, r.duration_ms), day = r.finished_at.toISOString().slice(0, 10);
