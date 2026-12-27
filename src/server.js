@@ -52,10 +52,12 @@ const ipHash = ip => ip ? crypto.createHash('sha256').update((env.IP_SALT || 'pr
 // Guests are told apart by a random browser cookie. A whole school or event can share one IP
 // address, so that only has a much higher limit of its own (see tooMany).
 function guestKey(c) {
-  let g = getCookie(c, 'gid');
+  let g = c.get('gid') || getCookie(c, 'gid');   // a new guest's ID isn't in the request yet, so it's kept for the rest of it
   if (!g || !/^[A-Za-z0-9_-]{16,32}$/.test(g)) { g = crypto.randomBytes(12).toString('base64url'); setCookie(c, 'gid', g, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 365 * 86400 }); }
+  c.set('gid', g);
   return 'g' + g;
 }
+const guestHash = c => ipHash(guestKey(c));
 
 // ---------- tiny in-memory rate limiter ----------
 const buckets = new Map();
@@ -317,7 +319,8 @@ app.post('/api/me/identities/:provider/disconnect', async c => {
   const n = await one('SELECT COUNT(*)::int AS n FROM identities WHERE user_id = $1', [u.id]);
   if (n.n < 2) return c.json({ error: "You can't disconnect your only way to sign in." }, 400);
   await q('DELETE FROM identities WHERE user_id = $1 AND provider = $2', [u.id, key]);
-  // The Slack ID came from Hack Club Auth, so it goes when that sign-in does.
+  // The Slack ID came from Hack Club Auth, so it goes when that sign-in does, message log included.
+  if (key === 'hca' && u.slack_id) await q('DELETE FROM slack_sends WHERE target = $1', [u.slack_id]);
   if (key === 'hca') await q('UPDATE users SET hca_id = NULL, slack_id = NULL WHERE id = $1', [u.id]);
   return c.json({ ok: true });
 });
@@ -327,6 +330,7 @@ app.post('/api/me/delete', async c => {
   const r = needUser(c); if (r) return r;
   const { confirm } = await c.req.json().catch(() => ({}));
   if (confirm !== me(c).username) return c.json({ error: 'Type your username to confirm.' }, 400);
+  if (me(c).slack_id) await q('DELETE FROM slack_sends WHERE target = $1', [me(c).slack_id]);
   await q('DELETE FROM users WHERE id = $1', [me(c).id]);
   deleteCookie(c, 'sid', { path: '/' });
   return c.json({ ok: true });
@@ -488,16 +492,18 @@ app.get('/api/me/flags', async c => {
 });
 
 // A guest who signs in keeps what they finished in the last day. The browser holds each run's id and key,
-// and a run can only be claimed while nobody owns it. Dailies count too, oldest first, one per day.
+// and a run can only be claimed while nobody owns it. Dailies count too, but only the first one that browser
+// finished that day, so replaying it as a guest for a perfect score gets nobody onto the board.
 app.post('/api/me/claim', async c => {
   const r = needUser(c) || banned(c, me(c)); if (r) return r;
   const { runs } = await c.req.json().catch(() => ({})) || {}, u = me(c);
   const want = new Map((Array.isArray(runs) ? runs : []).slice(0, 30).filter(x => x && UUID.test(x.id) && typeof x.key === 'string').map(x => [x.id.toLowerCase(), x.key]));
-  const found = want.size ? (await q(`SELECT id, run_key, state, duration_ms, daily_day FROM runs WHERE id = ANY($1::uuid[]) AND user_id IS NULL AND status = 'finished'
+  const found = want.size ? (await q(`SELECT id, run_key, state, duration_ms, daily_day, daily_day IS NOT NULL AND EXISTS (SELECT 1 FROM runs f WHERE f.guest_key = runs.guest_key
+      AND f.daily_day = runs.daily_day AND f.status = 'finished' AND f.finished_at < runs.finished_at) AS replay FROM runs WHERE id = ANY($1::uuid[]) AND user_id IS NULL AND status = 'finished'
     AND finished_at > now() - interval '1 day' ORDER BY finished_at`, [[...want.keys()]])).rows : [];
   let kept = 0, points = 0;
   for (const run of found) {
-    if (run.run_key !== want.get(run.id)) continue;
+    if (run.run_key !== want.get(run.id) || run.replay) continue;
     const pts = run.daily_day ? 0 : pointsFor(run.state, run.duration_ms);
     const done = await q(`UPDATE runs SET user_id = $2, points = $3, points_v = $4 WHERE id = $1 AND user_id IS NULL`, [run.id, u.id, pts, POINTS_VERSION])
       .catch(e => { if (e.code === '23505') return { rowCount: 0 }; throw e; });   // they already have a daily for that day
@@ -510,7 +516,7 @@ app.post('/api/me/claim', async c => {
 app.get('/api/me/badges', async c => {
   const r = needUser(c); if (r) return r;
   if (!flag(c, 'badges')) return c.json({ error: 'Badges are switched off right now.' }, 403);
-  const u = me(c), { best } = streakFrom((await dailyDays(u.id)).map(d => d.day), today());
+  const u = me(c), { best } = streakFrom((await dailyDays(u.id)).filter(d => !d.held).map(d => d.day), today());
   return c.json(await badgesFor(q, u.id, best, c.get('flags')));
 });
 
@@ -535,22 +541,23 @@ const pointsCte = () => `
     quiz AS (SELECT user_id, SUM(points)::int AS pts, COUNT(*)::int AS quizzes FROM best GROUP BY user_id),
     practice AS (SELECT user_id, SUM(practice)::int AS pts FROM runs WHERE status = 'finished' AND NOT flagged AND user_id IS NOT NULL GROUP BY user_id),
     bonus AS (${BONUS_OK})`;
-// One player's total and their place on the points board, or nothing if they aren't on it yet.
-const pointsStanding = userId => one(`${pointsCte()},
-    totals AS (SELECT u.id, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points
-      FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
-      WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0))
-    SELECT t.points::int AS points, (SELECT COUNT(*) FROM totals o WHERE o.points > t.points)::int + 1 AS rank FROM totals t WHERE t.id = $1`, [userId]);
-
-app.get('/api/leaderboard/points', async c => {
-  if (!flag(c, 'points')) return c.json({ error: 'The points leaderboard is switched off right now.' }, 403);
-  const rows = await share('points', async () => (await q(`${pointsCte()}
-    SELECT ${NAME} AS name, u.is_admin AS admin, COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0) AS points, COALESCE(qz.pts, 0) AS quiz_points,
+// Everyone on the points board, best first. Shared, because adding it up reads every run: when each player's own
+// place was a query of its own, a crowd opening the board held up everybody's answers.
+const pointsBoard = () => share('points', async () => (await q(`${pointsCte()}
+    SELECT u.id, ${NAME} AS name, u.is_admin AS admin, (COALESCE(qz.pts, 0) + COALESCE(pr.pts, 0) + COALESCE(bn.pts, 0))::int AS points, COALESCE(qz.pts, 0) AS quiz_points,
       COALESCE(pr.pts, 0) AS practice_points, COALESCE(bn.pts, 0) AS bonus_points, COALESCE(qz.quizzes, 0) AS quizzes
     FROM users u LEFT JOIN quiz qz ON qz.user_id = u.id LEFT JOIN practice pr ON pr.user_id = u.id LEFT JOIN bonus bn ON bn.user_id = u.id
     WHERE u.banned_at IS NULL AND u.username IS NOT NULL AND (qz.pts > 0 OR bn.pts > 0)
-    ORDER BY points DESC, quiz_points DESC LIMIT 50`)).rows);
-  return c.json(rows);
+    ORDER BY points DESC, quiz_points DESC`)).rows);
+// One player's total and their place on it, or nothing if they aren't on it yet. Equal points share a place.
+async function pointsStanding(userId) {
+  const rows = await pointsBoard(), mine = rows.find(r => r.id === userId);
+  return mine && { points: mine.points, rank: rows.findIndex(r => r.points === mine.points) + 1 };
+}
+
+app.get('/api/leaderboard/points', async c => {
+  if (!flag(c, 'points')) return c.json({ error: 'The points leaderboard is switched off right now.' }, 403);
+  return c.json((await pointsBoard()).slice(0, 50).map(({ id, ...r }) => r));
 });
 
 // Points earned in one week, Monday to Sunday UTC: the best run on each quiz that week, plus practice.
@@ -579,7 +586,7 @@ const DAY_MS = 86400e3;
 const dayMs = d => Date.parse(d + 'T00:00:00Z');
 const DAILY_BOARD = `FROM runs r JOIN users u ON u.id = r.user_id
   WHERE r.daily_day = $1 AND r.status = 'finished' AND NOT r.flagged AND u.banned_at IS NULL AND u.username IS NOT NULL`;
-const dailyDays = async userId => (await q(`SELECT daily_day::text AS day, score FROM runs WHERE user_id = $1 AND daily_day IS NOT NULL AND status = 'finished' ORDER BY daily_day`, [userId])).rows;
+const dailyDays = async userId => (await q(`SELECT daily_day::text AS day, score, flagged AS held FROM runs WHERE user_id = $1 AND daily_day IS NOT NULL AND status = 'finished' ORDER BY daily_day`, [userId])).rows;
 const dailyStreak = async userId => streakFrom((await dailyDays(userId)).map(r => r.day), today()).streak;   // see src/streak.js
 const dailyRank = async (day, score, duration, userId) => (await one(`SELECT COUNT(*)::int + 1 AS r ${DAILY_BOARD}
   AND r.user_id <> $4 AND (r.score > $2 OR (r.score = $2 AND r.duration_ms < $3))`, [day, score, duration, userId])).r;
@@ -605,7 +612,7 @@ const dailyInfo = async c => {
     if (!r.flagged) out.played.rank = await dailyRank(day, out.played.score, r.duration_ms, u.id);
   } else if (r) out.played = { status: r.status === 'removed' ? 'removed' : 'unfinished' };
   const days = await dailyDays(u.id);
-  Object.assign(out, streakFrom(days.map(d => d.day), day), { days: days.slice(-35) });   // enough for the five-week calendar
+  Object.assign(out, streakFrom(days.map(d => d.day), day), { days: days.slice(-35).map(({ day, score }) => ({ day, score })) });   // enough for the five-week calendar
   return (out);
 };
 app.get('/api/daily', async c => c.json(await dailyInfo(c)));
@@ -640,7 +647,7 @@ function cantStart(c, u, flagKey) {
   if (!flag(c, flagKey)) return c.json({ error: 'This quiz is switched off right now.' }, 403);
 }
 const banned = (c, u) => u?.banned_at ? c.json({ error: 'Your account is banned from the quiz.' + (u.ban_reason ? ' Reason: ' + u.ban_reason : '') }, 403) : null;
-const guestLimited = c => { const ip = ipHash(ipOf(c)); return limited('start:' + guestKey(c), 30, 3600e3) || (!!ip && limited('start:ip' + ip, 1000, 3600e3)); };
+const guestLimited = c => { const ip = ipHash(ipOf(c)); return limited('start:' + guestKey(c), 30, 3600e3) || (!!ip && limited('start:ip' + ip, 10000, 3600e3)); };
 const tooMany = (c, u) => (u ? limited('start:u' + u.id, 60, 3600e3) : guestLimited(c))
   ? c.json({ error: 'That is a lot of runs. Take a breather and try again in a bit.' }, 429) : null;
 // A new run abandons the player's other active run, except a daily in progress, which can be resumed.
@@ -661,8 +668,8 @@ app.post('/api/runs', async c => {
   if (tricky) st.tricky = true;
   st.shownAt = Date.now();
   const key = rid();
-  const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [u?.id || null, quiz.id, d.id, key, st, ipHash(ipOf(c))]);
+  const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash, guest_key) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [u?.id || null, quiz.id, d.id, key, st, ipHash(ipOf(c)), u ? null : guestHash(c)]);
   return c.json({ runId: run.id, key, guest: !u, difficulty: d.id, maxTries: st.maxTries, ...publicStart(st), question: publicQuestion(st), index: 0, n: 0 });
 });
 
@@ -684,8 +691,8 @@ app.post('/api/daily', async c => {
   await abandonActive(u);
   const st = newDailyState(day, DAILY_SECRET);
   st.shownAt = Date.now();
-  const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash, daily_day) VALUES ($1, $2, $3, $4, $5, $6, $7)
-    ON CONFLICT DO NOTHING RETURNING id, run_key, started_at`, [u?.id || null, DAILY.id, st.diff, rid(), st, ipHash(ipOf(c)), day]);
+  const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash, daily_day, guest_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    ON CONFLICT DO NOTHING RETURNING id, run_key, started_at`, [u?.id || null, DAILY.id, st.diff, rid(), st, ipHash(ipOf(c)), day, u ? null : guestHash(c)]);
   if (!run) return played(); // a second tab got there first
   return c.json(payload(run, st));
 });
@@ -1262,14 +1269,14 @@ app.post('/api/admin/slack/preview', async c => {
 
 app.get('/api/guide', c => {
   if (!flag(c, 'flag_guide')) return c.json({ error: 'The flag guide is switched off right now.' }, 403);
-  c.header('Cache-Control', 'public, max-age=300');
+  c.header('Cache-Control', 'private, max-age=300');
   return c.json(GUIDE);
 });
 
 // The history timeline. Static too.
 app.get('/api/history', c => {
   if (!flag(c, 'history')) return c.json({ error: 'The history timeline is switched off right now.' }, 403);
-  c.header('Cache-Control', 'public, max-age=300');
+  c.header('Cache-Control', 'private, max-age=300');
   return c.json(HISTORY);
 });
 
@@ -1279,6 +1286,9 @@ app.get('/', pages);
 setInterval(() => {
   q(`UPDATE runs SET status = 'abandoned' WHERE status = 'active' AND started_at < now() - interval '1 hour'`).catch(() => {});
   q('DELETE FROM sessions WHERE expires_at < now()').catch(() => {});
+  // A guest run nobody claimed keeps its score and nothing about who played it.
+  q(`UPDATE runs SET ip_hash = NULL, guest_key = NULL WHERE user_id IS NULL AND ip_hash IS NOT NULL AND started_at < now() - interval '25 hours'`).catch(() => {});
+  q(`UPDATE runs SET guest_key = NULL WHERE guest_key IS NOT NULL AND started_at < now() - interval '25 hours'`).catch(() => {});
 }, 600e3).unref();
 
 // The database can be briefly unreachable while it restarts. Wait for it instead of crashing,

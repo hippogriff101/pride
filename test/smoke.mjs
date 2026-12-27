@@ -299,17 +299,24 @@ check('mastery: misses are listed, tricky flags come up, three in a row makes a 
   });
 });
 check('a guest who signs in keeps their runs, once, with the right key', async () => {
+  const gid = 'guest_' + crypto.randomBytes(9).toString('hex');
   const play = async (path, body) => {
-    const run = (await api(path, { method: 'POST', body })).json; let q = run.question, last;
+    const run = (await (await fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie: 'gid=' + gid }, body: JSON.stringify(body) })).json()); let q = run.question, last;
     while (q) { for (const o of q.options) { last = (await api(`/api/runs/${run.runId}/answer`, { method: 'POST', body: { key: run.key, answer: o.t } })).json; if (last.correct) break; } q = last.question; }
     assert.equal(last.done, true); return { id: run.runId, key: run.key };
   };
   const [sprint, daily1, daily2] = [await play('/api/runs', { quizId: 'sprint-10' }), await play('/api/daily', {}), await play('/api/daily', {})];
   assert.equal((await api('/api/me/claim', { method: 'POST', body: { runs: [sprint] } })).status, 401);
+  // A new guest's first run is tied to the ID they were given with it.
+  const first = await fetch(BASE + '/api/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ quizId: 'sprint-10' }) }), given = first.headers.get('set-cookie').match(/gid=([^;]+)/)[1];
+  const second = await fetch(BASE + '/api/runs', { method: 'POST', headers: { 'content-type': 'application/json', cookie: 'gid=' + given }, body: JSON.stringify({ quizId: 'sprint-10' }) });
+  const ids = [(await first.json()).runId, (await second.json()).runId];
+  await withDb(async db => assert.equal((await db.query('SELECT COUNT(DISTINCT guest_key)::int AS n, COUNT(guest_key)::int AS c FROM runs WHERE id = ANY($1)', [ids])).rows[0].n, 1));
   await withDb(async db => {
     const a = await signedIn(db, 'ga_' + Date.now().toString(36), false), b = await signedIn(db, 'gb_' + Date.now().toString(36), false);
     const claim = (p, runs) => api('/api/me/claim', { method: 'POST', body: { runs }, as: p.as }).then(r => r.json.kept);
     assert.equal(await claim(b, [{ ...sprint, key: 'wrong' }, { id: 'nonsense', key: 'x' }, null]), 0);
+    assert.equal(await claim(a, [daily2]), 0, 'a replayed daily is not a first go');
     assert.equal(await claim(a, [sprint, daily2, daily1]), 2, 'one daily a day');
     assert.equal(await claim(b, [sprint, daily1]), 0, 'already owned');
     const mine = (await db.query('SELECT id, points FROM runs WHERE user_id = $1', [a.id])).rows;
