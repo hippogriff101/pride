@@ -494,6 +494,18 @@ let DIFF = store.get('pfq-diff') || 'medium';
 const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
 const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
+// Runs finished as a guest are remembered on this device for a day, so signing in can keep them.
+const guestRuns = () => { try { return JSON.parse(store.get('pfq-guest') || '[]').filter(x => Date.now() - x.at < 864e5); } catch { return []; } };
+async function claimGuestRuns() {
+  const runs = guestRuns(); if (!ME?.username || !runs.length) return;
+  try {
+    const r = await api('/api/me/claim', { runs });
+    store.set('pfq-guest', '[]');
+    if (!r.kept) return;
+    await loadMe();
+    return `${r.kept === 1 ? 'The run you finished as a guest is' : `The ${r.kept} runs you finished as a guest are`} now on your account.`;
+  } catch {}   // kept for the next visit
+}
 async function loadMe(got) {
   const [j, d] = got || await Promise.all([api('/api/me'), api('/api/daily').catch(() => null)]);
   DAILY = d;
@@ -517,7 +529,7 @@ async function loadMe(got) {
   if (FLAGS.maintenance && !ME?.admin) notes.push(`<p class="notice warn">The quiz is down for maintenance, so runs can't start right now. Leaderboards still work.</p>`);
   if (ME?.banned) notes.push(`<p class="notice bad">Your account is banned from the quiz${ME.banReason ? ': ' + esc(ME.banReason) : ''}. You can still look at the leaderboards.</p>`);
   else if (!ME && INVITER) notes.push(`<p class="notice"><b>${esc(INVITER.inviter)}</b> invited you! <a href="#" data-signin>Sign in</a>, finish ${INVITER.qualifyRuns} runs, and you'll both get bonus points (${INVITER.joinerPoints} for you).</p>`);
-  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="#" data-signin>Sign in</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="#" data-signin>Sign in</a> to play.</p>`);
+  else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest. <a href="#" data-signin>Sign in</a> within a day to keep your scores and join the leaderboards.</p>` : `<p class="notice"><a href="#" data-signin>Sign in</a> to play.</p>`);
   $('banner').innerHTML = notes.join('');
 }
 
@@ -612,7 +624,7 @@ function dailyResultHtml(r, number, streak, guest) {
   return `<div class="dstat"><span class="bigN">${r.firstTry}/${r.total}</span><span>first try in <b>${fmt(r.durationMs)}</b></span>${r.rank ? `<span>#${r.rank} today</span>` : ''}${streak > 1 ? `<span>🔥 ${streak}-day streak</span>` : ''}</div>
     <div class="egrid" role="img" aria-label="${r.firstTry} of ${r.total} right first time">${gridOf(r)}</div>
     ${r.flagged ? "<p class=\"muted\">This run was unusually fast, so it's waiting for a quick check before it shows on the board.</p>" : ''}
-    ${guest ? `<p class="muted">Guest run, so it isn't on the board. <a href="#" data-signin>Sign in</a> to join tomorrow's.</p>` : ''}${shareBox(shareText(r, number, streak))}`;
+    ${guest ? `<p class="muted">You played as a guest. <a href="#" data-signin>Sign in</a> today to put this on the board and start your streak.</p>` : ''}${shareBox(shareText(r, number, streak))}`;
 }
 let rolling = false;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tickCountdown(); });
@@ -665,7 +677,7 @@ async function renderDaily() {
   else if (blocked) html = `<p class="notice warn">${esc(blocked)}</p>`;
   else html = `${d.active ? "<p>You've got today's daily in progress, and the clock is still running.</p>" : ''}${d.streak ? `<p>🔥 ${d.streak}-day streak. Play today to keep it going.</p>` : ''}
     <div class="startrow" style="margin-top:6px"><a class="btn pri big" href="#play/daily">${d.active ? 'Carry on' : "Play today's daily"}</a></div>
-    ${!ME ? `<p class="muted">Playing as a guest: you can share your result, but only signed-in players go on the board. <a href="#" data-signin>Sign in</a></p>` : ''}`;
+    ${!ME ? `<p class="muted">Playing as a guest? <a href="#" data-signin>Sign in</a> today and your result goes on the board too.</p>` : ''}`;
   $('dStatus').innerHTML = html;
   renderStreak(d);
   tickCountdown();
@@ -875,6 +887,7 @@ document.addEventListener('keydown', e => {
 const missedHtml = res => !res.missed?.length ? '' : `<h3 style="margin:18px 0 0;font-size:16px">${res.missed.length === 1 ? 'One to learn' : 'Ones to learn'}</h3><div class="missed">${res.missed.slice(0, 9).map(f => `<${FLAGS.flag_guide ? `a href="#flags/${esc(f.slug)}"` : 'a'}>${f.svg}<span>${esc(f.name)}</span></a>`).join('')}</div>${res.missed.length > 9 ? `<p>And ${res.missed.length - 9} more.</p>` : ''}`;
 function finish(res) {
   clearInterval(tick); R.finished = true;
+  if (res.guest) store.set('pfq-guest', JSON.stringify([...guestRuns(), { id: R.runId, key: R.key, at: Date.now() }].slice(-30)));
   $('sTime').textContent = fmt(res.durationMs);
   $('askName').textContent = 'All done!';
   if (res.daily) return finishDaily(res);
@@ -882,7 +895,7 @@ function finish(res) {
   const better = pb && (res.score > pb.score || (res.score === pb.score && res.durationMs < pb.durationMs));
   let extra;
   if (!res.scored && !res.guest) extra = '<p>Just for learning, so no points. Flags you got right first time are closer to known.</p>';
-  else if (res.guest) extra = `<p>Guest run, so it wasn't saved. <a href="#" data-signin>Sign in</a> to keep your scores.</p>`;
+  else if (res.guest) extra = `<p>You're playing as a guest. <a href="#" data-signin>Sign in</a> today and this run goes on your account and the leaderboards.</p>`;
   else if (res.flagged) extra = `<p>This run was unusually fast, so it's waiting for a quick check before it shows on the leaderboard.</p>`;
   else extra = (res.breakdown ? `<div class="brk"><span>Accuracy</span><b>${res.breakdown.accuracy}</b><span>Speed bonus${res.breakdown.speed ? '' : ' (needs 90%+)'}</span><b>${res.breakdown.speed}</b><span>Out of a possible</span><b>${res.breakdown.max}</b></div>` : '')
     + (res.referral ? `<p class="notice" style="margin:8px 0">${res.referral.status === 'ok' ? `Referral unlocked! You got ${res.referral.points} bonus points, and so did the friend who invited you.` : `Referral unlocked! Your ${res.referral.points} bonus points are waiting for a quick check.`}</p>` : '')
@@ -1005,7 +1018,7 @@ async function saveName(input, out) {
   catch (e) { out.textContent = e.message; out.className = 'ucheck no'; return false; }
 }
 liveCheck($('wInput'), $('wCheck')); liveCheck($('mInput'), $('mCheck'));
-$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) location.hash = '#home'; };
+$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) { const kept = await claimGuestRuns(); location.hash = '#home'; if (kept) setTimeout(() => say(kept, 6000), 100); } };
 $('mEdit').onclick = () => { $('mForm').hidden = false; $('mInput').value = ME.username; $('mCheck').textContent = ''; $('mInput').select(); };
 $('mCancel').onclick = () => { $('mForm').hidden = true; };
 $('mForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('mInput'), $('mCheck'))) renderMe(); };
@@ -1243,9 +1256,11 @@ async function boot() {
   showMeta(b.meta);
   PROVIDERS = b.providers; QUIZZES = b.quizzes.quizzes; DIFFS = b.quizzes.difficulties; PRACTICE = b.quizzes.practice;
   await loadMe([b.me, b.daily]);
+  const kept = await claimGuestRuns();
   $('boot').remove();
   addEventListener('hashchange', route);
   route();
+  if (kept) say(kept, 6000);
 }
 boot();
 }

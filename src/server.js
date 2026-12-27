@@ -122,11 +122,16 @@ async function markActive(userId) {
 app.use('*', async (c, next) => {
   const sid = getCookie(c, 'sid');
   if (sid) {
-    const u = await one(`SELECT u.*, s.admin_email AS session_admin_email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now()`, [sid]);
+    const u = await one(`SELECT u.*, s.admin_email AS session_admin_email, s.expires_at < now() + interval '25 days' AS session_ageing FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now()`, [sid]);
     if (u) {
       c.set('user', u);
       if (!u.last_seen || Date.now() - new Date(u.last_seen) > 300e3) q('UPDATE users SET last_seen = now() WHERE id = $1', [u.id]).catch(() => {});
       if (!u.banned_at) await markActive(u.id);
+      // Anyone who keeps coming back stays signed in: using the site puts the 30 days back to the start.
+      if (u.session_ageing && c.req.path !== '/auth/logout') {
+        await q(`UPDATE sessions SET expires_at = now() + interval '30 days' WHERE id = $1`, [sid]);
+        setCookie(c, 'sid', sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: SECURE, maxAge: 30 * 86400 });
+      }
     }
   }
   await next();
@@ -446,6 +451,26 @@ app.get('/api/me/flags', async c => {
   const stats = await flagStats(q, me(c).id);
   return c.json({ total: FLAGS.length, known: stats.filter(s => s.known).length, met: stats.filter(s => s.seen).length, missed: stats.filter(s => s.seen > s.right && !s.known).length, needed: KNOWN_AFTER,
     flags: Object.fromEntries(FLAGS.map((f, i) => [SLUG[f.name], { seen: stats[i].seen, right: stats[i].right, streak: Math.min(KNOWN_AFTER, stats[i].streak), known: stats[i].known }])) });
+});
+
+// A guest who signs in keeps what they finished in the last day. The browser holds each run's id and key,
+// and a run can only be claimed while nobody owns it. Dailies count too, oldest first, one per day.
+app.post('/api/me/claim', async c => {
+  const r = needUser(c) || banned(c, me(c)); if (r) return r;
+  const { runs } = await c.req.json().catch(() => ({})) || {}, u = me(c);
+  const want = new Map((Array.isArray(runs) ? runs : []).slice(0, 30).filter(x => x && UUID.test(x.id) && typeof x.key === 'string').map(x => [x.id.toLowerCase(), x.key]));
+  const found = want.size ? (await q(`SELECT id, run_key, state, duration_ms, daily_day FROM runs WHERE id = ANY($1::uuid[]) AND user_id IS NULL AND status = 'finished'
+    AND finished_at > now() - interval '1 day' ORDER BY finished_at`, [[...want.keys()]])).rows : [];
+  let kept = 0, points = 0;
+  for (const run of found) {
+    if (run.run_key !== want.get(run.id)) continue;
+    const pts = run.daily_day ? 0 : pointsFor(run.state, run.duration_ms);
+    const done = await q(`UPDATE runs SET user_id = $2, points = $3, points_v = $4 WHERE id = $1 AND user_id IS NULL`, [run.id, u.id, pts, POINTS_VERSION])
+      .catch(e => { if (e.code === '23505') return { rowCount: 0 }; throw e; });   // they already have a daily for that day
+    if (done.rowCount) { kept++; points += pts; }
+  }
+  if (kept) { for (const k of ['quiz:', 'daily:', 'week:', 'points']) forget(k); await checkReferral(u.id, c.get('flags')).catch(e => console.error('referral', e)); }
+  return c.json({ kept, points });
 });
 
 app.get('/api/me/runs', async c => {

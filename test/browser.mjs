@@ -103,12 +103,16 @@ async function run(engine) {
         const n = +(await page.locator('#ov p').first().textContent()).split(' ')[0];
         if (n < 10) { await page.locator('.missed a').first().click(); await page.waitForSelector('#gOne h1'); assert.equal(await page.locator('#ov.on').count(), 0); }
       });
-      await check('daily: a guest plays it and can share', {}, async page => {
+      await check('daily: a guest plays it, can share, then signs in and keeps it', {}, async (page, ctx) => {
         await go(page, '#daily'); await page.click('text=Play today'); await page.waitForSelector('#opts');
         for (let i = 0; i < 10; i++) await answerName(page);
         await page.waitForSelector('#ov.on [data-copy]');
         assert.match(await page.locator('#ov [data-share-text]').textContent(), /Daily #\d+\n\d+\/10 first try/);
-        await page.click('#ov a[href="#daily"]'); await page.waitForSelector('#v-daily [data-copy]');
+        // Signing in afterwards puts it on their account.
+        await ctx.addCookies([await player('gu_' + tag)]); await page.reload(); await page.waitForFunction(() => !document.getElementById('boot'));
+        await page.waitForFunction(() => document.getElementById('net').textContent.includes('now on your account'));
+        await page.evaluate(() => { location.hash = '#daily'; }); await page.waitForSelector('#v-daily [data-copy]');
+        assert.equal(await page.locator('#dStreak .istats b').first().textContent(), '🔥 1');
       });
     })(),
     (async () => {
