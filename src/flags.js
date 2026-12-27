@@ -10,7 +10,7 @@ const ROLLOUT = ['on', 'admins', 'off'];
 export const FLAG_DEFS = [
   { key: 'maintenance', def: 'off', states: SWITCH, group: 'Site', label: 'Maintenance mode', desc: 'Only admins can start runs. Everyone else sees a notice.' },
   { key: 'signups', def: 'on', states: SWITCH, group: 'Site', label: 'New sign-ups', desc: 'Let new accounts join. Existing players can always sign in.' },
-  { key: 'guest_play', def: 'on', states: SWITCH, group: 'Site', label: 'Guest play', desc: 'Let people play without signing in. Guest scores are never saved.' },
+  { key: 'guest_play', def: 'on', states: SWITCH, group: 'Site', label: 'Guest play', desc: 'Let people play without signing in. Guest scores only reach the boards if the player signs in within a day.' },
   { key: 'login_boykisser', def: 'on', states: ROLLOUT, group: 'Site', label: 'Sign in with boykisser.gg', desc: 'Offer boykisser.gg sign-in (needs BK_CLIENT_ID and BK_CLIENT_SECRET). Admins only: try it before players see it. Hack Club sign-in is always on.' },
   { key: 'username_changes', def: 'on', states: SWITCH, group: 'Site', label: 'Username changes', desc: 'Let players change their username, once a week.' },
   { key: 'referrals', def: 'on', states: SWITCH, group: 'Bonuses', label: 'Referrals', desc: 'Invite links and referral bonus points. Off: no new rewards; points already earned stay.' },

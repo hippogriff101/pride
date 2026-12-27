@@ -296,6 +296,29 @@ check('mastery: misses are listed, tricky flags come up, three in a row makes a 
     assert.ok(!(await api('/api/me', { as: p.as })).json.bests.some(b => b.quiz_id === 'tricky'), 'not a personal best');
   });
 });
+check('a guest who signs in keeps their runs, once, with the right key', async () => {
+  const play = async (path, body) => {
+    const run = (await api(path, { method: 'POST', body })).json; let q = run.question, last;
+    while (q) { for (const o of q.options) { last = (await api(`/api/runs/${run.runId}/answer`, { method: 'POST', body: { key: run.key, answer: o.t } })).json; if (last.correct) break; } q = last.question; }
+    assert.equal(last.done, true); return { id: run.runId, key: run.key };
+  };
+  const [sprint, daily1, daily2] = [await play('/api/runs', { quizId: 'sprint-10' }), await play('/api/daily', {}), await play('/api/daily', {})];
+  assert.equal((await api('/api/me/claim', { method: 'POST', body: { runs: [sprint] } })).status, 401);
+  await withDb(async db => {
+    const a = await signedIn(db, 'ga_' + Date.now().toString(36), false), b = await signedIn(db, 'gb_' + Date.now().toString(36), false);
+    const claim = (p, runs) => api('/api/me/claim', { method: 'POST', body: { runs }, as: p.as }).then(r => r.json.kept);
+    assert.equal(await claim(b, [{ ...sprint, key: 'wrong' }, { id: 'nonsense', key: 'x' }, null]), 0);
+    assert.equal(await claim(a, [sprint, daily2, daily1]), 2, 'one daily a day');
+    assert.equal(await claim(b, [sprint, daily1]), 0, 'already owned');
+    const mine = (await db.query('SELECT id, points FROM runs WHERE user_id = $1', [a.id])).rows;
+    assert.ok(mine.some(r => r.id === daily1.id), 'the first daily is the one that counts'); assert.equal(mine.find(r => r.id === daily1.id).points, 0);
+    assert.equal((await api('/api/daily', { as: a.as })).json.streak, 1);
+    // Using the site keeps a session going.
+    const left = async () => +(await db.query(`SELECT EXTRACT(epoch FROM expires_at - now()) / 86400 AS d FROM sessions WHERE user_id = $1`, [a.id])).rows[0].d;
+    await db.query(`UPDATE sessions SET expires_at = now() + interval '3 days' WHERE user_id = $1`, [a.id]);
+    await api('/api/me', { as: a.as }); assert.ok(await left() > 29);
+  });
+});
 check('daily leaderboard responds', async () => {
   const r = await api('/api/leaderboard/daily'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.json.rows));
   assert.equal((await api('/api/leaderboard/daily?day=nonsense')).status, 200);

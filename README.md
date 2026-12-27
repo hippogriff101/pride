@@ -19,7 +19,7 @@ A Seterra-style quiz for LGBTQ+ pride flags. Find them on a wall of flags, name 
 - **Five ways to play**: find the flag, name the flag, type the name, a quick 10-flag sprint, and a colour builder.
 - **Easy, medium and hard**: start with the best-known flags, or go for six choices, one try and near-identical decoy shades.
 - **Leaderboards and speedruns** for every quiz and difficulty, plus an overall points board.
-- **Play as a guest straight away**, or sign in with Hack Club or boykisser.gg to save your scores.
+- **Play as a guest straight away**, or sign in with Hack Club or boykisser.gg to save your scores. Runs finished as a guest in the last day move to your account when you sign in (`POST /api/me/claim`).
 - **Fair play**: the server holds the answers and the clock, so the boards can't be botted.
 - **Private by design**: no ads, no tracking, raw IP addresses are never stored, and you can delete your account any time. See the [privacy notice](https://pride.yershon.dev/privacy).
 - **Open source** under the [MIT license](LICENSE). Spot a missing flag? [Add it](#adding-flags). See [CONTRIBUTING.md](CONTRIBUTING.md).
