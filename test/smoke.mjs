@@ -172,6 +172,30 @@ check('many players finishing together do not freeze the server', async () => {
     assert.ok(last.every(r => r.json.done && r.json.result.score === 0), 'everyone got a result');
   });
 });
+check('a lost reply can be asked for again without the answer counting twice', async () => {
+  const { runId, key, total, n } = (await api('/api/runs', { method: 'POST', body: { quizId: 'type-all', difficulty: 'easy' } })).json;
+  const send = n => api(`/api/runs/${runId}/answer`, { method: 'POST', body: { key, n, skip: true } });
+  assert.equal(n, 0);
+  const first = await send(0), again = await send(0);
+  assert.deepEqual(again.json, first.json, 'the same reply comes back'); assert.equal(again.json.index, 1); assert.ok(again.json.question.svg);
+  assert.equal((await send(7)).status, 409, 'a number that makes no sense is refused');
+  let last; for (let i = 1; i < total; i++) last = await send(i);
+  assert.equal(last.json.done, true);
+  const replay = await send(total - 1);
+  assert.equal(replay.status, 200); assert.equal(replay.json.result.score, last.json.result.score); assert.equal(replay.json.done, true);
+});
+check('forgiving spelling never accepts a different flag', async () => {
+  const { FLAGS, typedMatches } = await import('../src/quiz.js');
+  for (const diff of ['easy', 'medium', 'hard']) for (const f of FLAGS) {
+    for (const own of [f.name, ...f.aliases, f.name.toUpperCase(), f.name + ' flag']) assert.ok(typedMatches(f, own, diff), `${own} is ${f.name} on ${diff}`);
+    for (const o of FLAGS) if (o !== f) for (const n of [o.name, ...o.aliases]) assert.ok(!typedMatches(f, n, diff), `"${n}" is not ${f.name} on ${diff}`);
+  }
+  assert.ok(typedMatches(FLAGS.find(f => f.name === 'Pansexual'), 'pansexaul', 'easy')); assert.ok(typedMatches(FLAGS.find(f => f.name === 'Genderfluid'), 'genderfluyd', 'medium'));
+});
+check('one request starts the page', async () => {
+  const b = (await api('/api/boot')).json;
+  assert.ok(b.quizzes.quizzes.length && b.quizzes.difficulties.length && b.me.flags && b.daily.number && Array.isArray(b.providers) && b.meta.version);
+});
 check('bad ids and unknown paths are 404s, not server errors', async () => {
   assert.equal((await api('/api/runs/nonsense/answer', { method: 'POST', body: { key: 'x' } })).status, 404);
   const r = await api('/api/nothing-here'); assert.equal(r.status, 404); assert.ok(r.json.error);

@@ -6,10 +6,11 @@
 <title>Pride flag quiz</title>
 <meta name="description" content="A Seterra-style quiz for LGBTQ+ pride flags. Find, name, type and rebuild flags on easy, medium or hard, chase speedruns and climb the Hack Club leaderboard.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 6 6%22%3E%3Cpath fill=%22%23E40303%22 d=%22M0 0h6v1H0z%22/%3E%3Cpath fill=%22%23FF8C00%22 d=%22M0 1h6v1H0z%22/%3E%3Cpath fill=%22%23FFED00%22 d=%22M0 2h6v1H0z%22/%3E%3Cpath fill=%22%23008026%22 d=%22M0 3h6v1H0z%22/%3E%3Cpath fill=%22%23004CFF%22 d=%22M0 4h6v1H0z%22/%3E%3Cpath fill=%22%23732982%22 d=%22M0 5h6v1H0z%22/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f2fb,#170f20);--card:light-dark(#fff,#241a31);--soft:light-dark(#efe8f7,#2d2140);--ink:light-dark(#1d1230,#f4eefb);--mute:light-dark(#6a5f78,#ab9fbc);--line:light-dark(#e2d9ec,#3a2c4b);--acc:light-dark(#c1006a,#ff63b0);--ok1:#1f9d55;--ok2:#d9a900;--ok3:#ef7600;--bad:#d7263d;--easy:#1f9d55;--medium:#d98a00;--hard:#d7263d}
+@font-face{font-family:Rubik;src:url(/fonts/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:#f6f2fb;--card:#fff;--soft:#efe8f7;--ink:#1d1230;--mute:#6a5f78;--line:#e2d9ec;--acc:#c1006a;--ok1:#15803d;--ok2:#d9a900;--ok3:#ef7600;--bad:#d7263d;--easy:#1f9d55;--medium:#d98a00;--hard:#d7263d;--on:#fff;--okt:#15803d;--badt:#c01c33}
+@media (prefers-color-scheme:dark){:root{--bg:#170f20;--card:#241a31;--soft:#2d2140;--ink:#f4eefb;--mute:#ab9fbc;--line:#3a2c4b;--acc:#ff63b0;--on:#22091a;--okt:#4ade80;--badt:#ff8a98}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
@@ -19,7 +20,7 @@ a{color:var(--acc)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
 .edge{display:flex;height:8px}.edge i{flex:1}
 .btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);white-space:nowrap}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .btn.big{min-height:54px;font-size:18px;padding:0 28px;border-radius:14px}
 .btn.ghost{background:none;border-color:transparent;color:var(--mute)}
 .btn:disabled{opacity:.55}
@@ -28,10 +29,10 @@ a{color:var(--acc)}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-decoration:none;font-weight:500;color:var(--mute)}
 .back:hover{color:var(--ink)}
 .notice{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
-.notice.bad{border-color:var(--bad);color:var(--bad)}
+.notice.bad{border-color:var(--badt);color:var(--badt)}
 .notice.warn{border-color:var(--medium)}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;background:var(--soft);white-space:nowrap;color:var(--ink)}
-.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
+.atag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--soft);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--mute))}
 .seg{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
 .seg button{border:0;background:none;padding:0 16px;min-height:40px;border-radius:9px;font-weight:500;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
@@ -45,7 +46,7 @@ th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
 tr:last-child td{border-bottom:0}
 th{font-size:13px;color:var(--mute);font-weight:500}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.mine td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+tr.mine td{background:var(--soft);background:color-mix(in srgb,var(--acc) 12%,transparent)}
 .empty{padding:26px;text-align:center;color:var(--mute);background:var(--card);border-radius:14px;border:1px dashed var(--line)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -58,9 +59,17 @@ nav.main a:hover{color:var(--ink)}
 nav.main a.on{background:var(--soft);color:var(--ink)}
 .who{display:flex;align-items:center;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border-radius:10px;background:var(--soft);font-weight:500;text-decoration:none;color:var(--ink)}
-.chip b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;font-size:13px}
-@media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}}
-main{padding-bottom:64px}
+.chip b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--on);font-size:13px}
+@media(max-width:640px){header .wrap{gap:8px}nav.main{order:3;width:100%}.logo{font-size:20px}.long{display:none}
+  .who{max-width:62%}.who .chip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#logout{display:none}
+  .wideonly{display:none}th,td{padding:10px}}
+/* While playing, the flags get the room: no menu or notices on small screens. */
+@media(max-width:640px),(max-height:520px){body.playing header,body.playing #banner,body.playing .envbar{display:none}}
+@media(hover:none){#qEnter,.opts kbd{display:none!important}}
+main{padding-bottom:64px;min-height:70vh}
+body.locked{overflow:hidden}
+.net{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;max-width:92vw;padding:10px 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:500;box-shadow:0 10px 30px -12px #000a}
+.load{padding:60px 0;text-align:center;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -81,6 +90,8 @@ main{padding-bottom:64px}
 
 <main class="wrap">
   <div id="banner"></div>
+  <div id="boot" class="load" role="status">Loading the flags…</div>
+  <noscript><p class="notice warn">The quiz needs JavaScript. Switch it on and reload the page to play.</p></noscript>
 
   <!-- HOME -->
   <style>
@@ -171,7 +182,7 @@ main{padding-bottom:64px}
 
   <!-- PLAY -->
   <style>
-  .bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+  .bar{position:sticky;top:0;z-index:5;background:var(--bg);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);margin:0 calc(-1*max(4vw,16px)) 18px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
   .ask{flex:1 1 260px}.ask small{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mute);font-size:14px}
   .ask b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.15;font-weight:700;color:var(--acc)}
   .stats{display:flex;gap:20px;font-variant-numeric:tabular-nums}
@@ -184,7 +195,7 @@ main{padding-bottom:64px}
   .card.done .lbl{display:block}.card.done{cursor:default}
   .card.done::after{content:"";position:absolute;inset:0;border-radius:12px;box-shadow:inset 0 0 0 4px var(--st)}
   .ok1{--st:var(--ok1)}.ok2{--st:var(--ok2)}.ok3{--st:var(--ok3)}.bad{--st:var(--bad)}
-  .ok2 .lbl{color:#1d1230}
+  .ok2 .lbl,.ok3 .lbl{color:#1d1230}
   .no{animation:shake .35s}
   @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
   .hint{animation:pulse .8s infinite alternate}
@@ -206,7 +217,10 @@ main{padding-bottom:64px}
   .build button.sel{outline:4px solid var(--acc);outline-offset:-4px}
   .pal{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
   .pal button{width:48px;height:48px;border-radius:12px;border:2px solid var(--line)}
-  @media(max-width:600px){.board{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.stats{gap:14px}.opts,.opts.three{grid-template-columns:minmax(0,1fr)}}
+  @media(max-height:520px) and (orientation:landscape){.big{max-width:min(100%,calc(46vh*1.5));margin-inline:auto}.build{max-width:min(100%,calc(46vh*1.5));margin-inline:auto;width:100%}.sheet{padding:18px}}
+  @media(max-width:600px){.typing .big{max-width:270px;margin:0 auto 12px}.typing .typer{gap:8px}.typing .typer input{flex:1 1 100%}.typing .typer .btn{flex:1}
+  .bar{padding-top:6px;padding-bottom:6px;gap:4px 14px}.ask{flex:1 1 100%}.stats{flex:1;justify-content:space-between}.stats div{text-align:left}.stats span{font-size:12px}.stats strong{font-size:17px}
+  .board{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.stats{gap:14px}.opts,.opts.three{grid-template-columns:minmax(0,1fr)}}
   </style>
   <section id="v-play" hidden>
     <div class="bar">
@@ -280,7 +294,7 @@ main{padding-bottom:64px}
   .hit.now .hcard{text-align:center;border-top:0;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(90deg,#E40303,#FF8C00,#FFED00,#008026,#004CFF,#732982) border-box;border:3px solid transparent}
   .htl.js .hit{opacity:0;transform:translateY(18px);transition:opacity .45s ease-out,transform .45s ease-out}
   .htl.js .hit.seen{opacity:1;transform:none}
-  .k-win{--k:var(--ok1)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--bad)}
+  .k-win{--k:var(--okt)}.k-culture{--k:var(--acc)}.k-setback{--k:var(--badt)}
   .hguess{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
   .hguess .btn{min-height:40px;padding:0 14px;font-variant-numeric:tabular-nums}
   .hguess .btn:disabled{opacity:.5}.hguess .btn.right,.hguess .btn.wrong{opacity:1}
@@ -335,7 +349,7 @@ main{padding-bottom:64px}
   .uform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin-top:14px}
   .uform input{font-size:18px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);flex:1 1 220px}
   .ucheck{min-height:24px;margin:6px 0 0;font-size:14px}
-  .ucheck.ok{color:var(--ok1)}.ucheck.no{color:var(--bad)}
+  .ucheck.ok{color:var(--okt)}.ucheck.no{color:var(--badt)}
   .invite h2{margin:0 0 6px}
   .linkrow{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
   .linkrow input{flex:1 1 260px;font-size:15px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-family:ui-monospace,monospace}
@@ -346,7 +360,7 @@ main{padding-bottom:64px}
   .brk span{color:var(--mute)}.brk b{text-align:right}
   .idrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
   .idrow:first-of-type{border-top:0}
-  .idrow .ok{color:var(--ok1);font-weight:500}
+  .idrow .ok{color:var(--okt);font-weight:500}
   .nrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
   .nrow input{flex:none;width:22px;height:22px;accent-color:var(--acc);cursor:pointer}
   .provs{display:flex;flex-direction:column;gap:10px;margin-top:16px}
@@ -357,7 +371,7 @@ main{padding-bottom:64px}
   footer .cols{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:24px;padding:28px 0 18px}
   footer b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
   footer ul{list-style:none;margin:0;padding:0}footer li{margin:4px 0}
-  footer a{color:var(--mute);text-decoration:none}footer a:hover{color:var(--acc);text-decoration:underline}
+  footer a{color:var(--mute);text-decoration:none}footer .cols>div:first-child a{text-decoration:underline}footer a:hover{color:var(--acc);text-decoration:underline}
   footer .meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;padding:14px 0 36px;border-top:1px solid var(--line);font-size:13px}
   footer code{font:12px ui-monospace,monospace;background:var(--soft);padding:2px 6px;border-radius:6px;color:var(--ink)}
   @media(max-width:640px){footer .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}footer .cols>div:first-child{grid-column:1/-1}}
@@ -366,7 +380,7 @@ main{padding-bottom:64px}
     <h1>My scores</h1>
     <div class="panel namecard">
       <div><span class="muted">Your username</span><div class="big-name" id="mName"></div></div>
-      <button class="btn" id="mEdit">Change username</button>
+      <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn" id="mEdit">Change username</button><button class="btn ghost" data-logout>Sign out</button></div>
     </div>
     <form class="panel" id="mForm" hidden style="margin-top:12px">
       <label for="mInput"><b>New username</b></label>
@@ -383,7 +397,7 @@ main{padding-bottom:64px}
     <div id="mRuns"></div>
     <details class="panel" style="margin-top:30px"><summary style="cursor:pointer;font-weight:500">Delete my account</summary>
       <p class="muted">This deletes your username, scores, referral bonuses and sign-in links for good. Type your username to confirm.</p>
-      <form class="uform" id="delForm"><input id="delInput" autocomplete="off" aria-label="Your username"><button class="btn" style="border-color:var(--bad);color:var(--bad)">Delete everything</button></form>
+      <form class="uform" id="delForm"><input id="delInput" autocomplete="off" aria-label="Your username"><button class="btn" style="border-color:var(--badt);color:var(--badt)">Delete everything</button></form>
       <p class="ucheck no" id="delMsg"></p>
     </details>
   </section>
@@ -416,6 +430,7 @@ main{padding-bottom:64px}
   <div class="provs" id="provs"></div>
   <div class="row"><button class="btn ghost" id="signClose">Cancel</button></div>
 </div></div>
+<div class="net" id="net" role="status" hidden></div>
 <footer><div class="wrap">
   <div class="cols">
     <div><b>Pride flag quiz</b>A Seterra-style quiz for LGBTQ+ pride flags. Made by <a href="https://freddieyershon.co.uk/?ref=pride.yershon.dev" referrerpolicy="origin" style="color:var(--acc)">Freddie</a>, built with Claude Opus 5.5. Open source under the MIT license: <a href="https://github.com/hippogriff101/pride" style="color:var(--acc)">read the code on GitHub</a>.</div>
@@ -431,11 +446,19 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const fmt = ms => { if (ms == null) return '—'; const s = ms / 1000, m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 const api = async (path, body) => {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; e.body = j; throw e; }
-  return j;
+  // Give up on a dead connection after 15s instead of waiting for ever.
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    let r;
+    try { r = await fetch(path, body === undefined ? { signal: stop.signal } : { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+    catch { const e = new Error("Can't reach the quiz. Check your connection and try again."); e.offline = true; throw e; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; e.body = j; e.offline = r.status >= 502 && r.status <= 504 && !j.error; throw e; }
+    return j;
+  } finally { clearTimeout(timer); }
 };
+let netT;
+function say(text, ms) { clearTimeout(netT); $('net').textContent = text; $('net').hidden = !text; if (ms) netT = setTimeout(() => say(''), ms); }
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const STRIPES = { all: ['E40303','FF8C00','FFED00','008026','004CFF','732982'], s: ['D60270','D60270','9B4F96','0038A8','0038A8'], g: ['5BCEFA','F5A9B8','FFFFFF','F5A9B8','5BCEFA'], c: ['000000','784F17','E40303','FF8C00','FFED00','008026','004CFF','732982'],
   'type-all': ['FCF434','FFFFFF','9C59D1','2C2C2C'], 'sprint-10': ['FF218C','FFD800','21B1FF'], 'colour-builder': ['D52D00','FF9A56','FFFFFF','D362A4','A30262'] };
@@ -453,13 +476,13 @@ let DIFF = store.get('pfq-diff') || 'medium';
 const diffLabel = id => DIFFS.find(x => x.id === id)?.label || id;
 const diffPill = id => `<span class="pill" style="--c:var(--${esc(id)})"><i></i>${esc(diffLabel(id))}</span>`;
 
-async function loadMe() {
-  const [j, d] = await Promise.all([api('/api/me'), api('/api/daily').catch(() => null)]);
+async function loadMe(got) {
+  const [j, d] = got || await Promise.all([api('/api/me'), api('/api/daily').catch(() => null)]);
   DAILY = d;
   ME = j.user; FLAGS = j.flags || {}; REF = j.referral || null; PRACTICE_TODAY = j.practiceToday || 0; IDS = j.identities || []; LINKB = j.linkBonus || null;
   BESTS = {}; for (const b of j.bests || []) BESTS[b.quiz_id + ':' + b.difficulty] = b;
   $('who').innerHTML = ME
-    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout">Sign out</button>`
+    ? `${ME.username ? `<a class="chip" href="#me"><b>${esc(ME.username[0].toUpperCase())}</b>${esc(ME.username)}</a>` : ''}<button class="btn ghost" id="logout" data-logout>Sign out</button>`
     : `<a class="btn pri" href="#" data-signin>Sign in</a>`;
   $('navMe').hidden = !ME?.username; $('navAdmin').hidden = !ME?.admin; $('navDaily').hidden = !FLAGS.daily; $('navFlags').hidden = !FLAGS.flag_guide; $('navHistory').hidden = !FLAGS.history;
   document.querySelectorAll('[data-me-link]').forEach(a => a.parentElement.hidden = !ME?.username);
@@ -478,19 +501,48 @@ async function loadMe() {
   else if (!ME && INVITER) notes.push(`<p class="notice"><b>${esc(INVITER.inviter)}</b> invited you! <a href="#" data-signin>Sign in</a>, finish ${INVITER.qualifyRuns} runs, and you'll both get bonus points (${INVITER.joinerPoints} for you).</p>`);
   else if (!ME) notes.push(FLAGS.guest_play ? `<p class="notice">You're playing as a guest, so scores won't be saved. <a href="#" data-signin>Sign in</a> to keep them and join the leaderboards.</p>` : `<p class="notice"><a href="#" data-signin>Sign in</a> to play.</p>`);
   $('banner').innerHTML = notes.join('');
-  const lo = $('logout'); if (lo) lo.onclick = async () => { await api('/auth/logout', {}); location.href = '/'; };
 }
+
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-logout]')) return;
+  try { await api('/auth/logout', {}); location.href = '/'; } catch (err) { say(err.message, 4000); }
+});
+
+// ---------- dialogs ----------
+// While one is open the page behind can't be scrolled, clicked or tabbed into, and closing it puts focus back.
+let backTo = null;
+function openOv(id) {
+  if (!document.querySelector('.ov.on')) backTo = document.activeElement;
+  $(id).classList.add('on'); document.body.classList.add('locked');
+  document.querySelectorAll('body > header, body > main, body > footer').forEach(x => { x.inert = true; });
+}
+function closeOv(id) {
+  if (!$(id).classList.contains('on')) return;
+  $(id).classList.remove('on');
+  if (document.querySelector('.ov.on')) return;
+  document.body.classList.remove('locked');
+  document.querySelectorAll('body > header, body > main, body > footer').forEach(x => { x.inert = false; });
+  if (backTo?.isConnected) backTo.focus({ preventScroll: true });
+  backTo = null;
+}
+document.addEventListener('keydown', e => {
+  const box = [...document.querySelectorAll('.ov.on')].pop(); if (!box || e.key !== 'Tab') return;
+  // Moved by hand, because Safari skips links and buttons unless a setting is on.
+  const f = [...box.querySelectorAll('a[href],button:not(:disabled),input')], at = f.indexOf(document.activeElement);
+  if (!f.length) return;
+  e.preventDefault(); f[(at + (e.shiftKey ? (at < 0 ? 0 : -1) : 1) + f.length) % f.length].focus();
+});
 
 // ---------- sign-in chooser ----------
 function openSignin() {
   if (PROVIDERS.length === 1) { location.href = PROVIDERS[0].key === 'hca' ? '/auth/login' : `/auth/${PROVIDERS[0].key}/login`; return; }
   $('provs').innerHTML = PROVIDERS.length ? PROVIDERS.map(p => `<a class="btn ${p.key === 'hca' ? 'pri' : ''}" href="${p.key === 'hca' ? '/auth/login' : `/auth/${esc(p.key)}/login`}">Sign in with ${esc(p.label)}</a>`).join('') : '<p class="notice bad">Sign-in is switched off right now.</p>';
-  $('signOv').classList.add('on');
+  openOv('signOv');
   $('provs').querySelector('a')?.focus();
 }
 document.addEventListener('click', e => { const a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignin(); } });
-$('signClose').onclick = () => $('signOv').classList.remove('on');
-$('signOv').onclick = e => { if (e.target.id === 'signOv') $('signOv').classList.remove('on'); };
+$('signClose').onclick = () => closeOv('signOv');
+$('signOv').onclick = e => { if (e.target.id === 'signOv') closeOv('signOv'); };
 
 // ---------- difficulty ----------
 function diffSeg(el, cur, onPick) {
@@ -544,10 +596,14 @@ function dailyResultHtml(r, number, streak, guest) {
     ${r.flagged ? "<p class=\"muted\">This run was unusually fast, so it's waiting for a quick check before it shows on the board.</p>" : ''}
     ${guest ? `<p class="muted">Guest run, so it isn't on the board. <a href="#" data-signin>Sign in</a> to join tomorrow's.</p>` : ''}${shareBox(shareText(r, number, streak))}`;
 }
+let rolling = false;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickCountdown(); });
 function tickCountdown() {
   if (!DAILY) return;
   const ms = Date.parse(DAILY.nextAt) - Date.now();
-  const txt = ms <= 0 ? 'A new daily is out. Reload the page to play it.' : `Next daily in ${Math.floor(ms / 3600e3)}h ${Math.floor(ms / 60e3) % 60}m (midnight UTC).`;
+  // Past midnight UTC there's a new daily. Fetch it, on whichever page is showing it.
+  if (ms <= 0 && !rolling && !document.hidden) { rolling = true; loadMe().then(() => { if (!$('v-daily').hidden) renderDaily(); if (!$('v-home').hidden) renderDailyCard(); }).catch(() => {}).finally(() => setTimeout(() => { rolling = false; }, 20e3)); }
+  const txt = ms <= 0 ? 'A new daily is out!' : `Next daily in ${Math.floor(ms / 3600e3)}h ${Math.floor(ms / 60e3) % 60}m (midnight UTC).`;
   document.querySelectorAll('[data-countdown]').forEach(e => { e.textContent = txt; });
 }
 setInterval(tickCountdown, 30e3);
@@ -621,8 +677,9 @@ async function loadTop(id, diff) {
 $('qStart').onclick = () => { if (detailQuiz) location.hash = `#play/${detailQuiz.id}/${DIFF}`; };
 
 // ---------- PLAY ----------
-let R = null, tick = null, quitArmed = false;
-function stopRun() { clearInterval(tick); R = null; $('ov').classList.remove('on'); }
+let R = null, tick = null, quitArmed = false, startN = 0;
+const STOPPED = {};   // thrown to drop whatever was still happening in a run the player has left
+function stopRun() { startN++; clearInterval(tick); R = null; closeOv('ov'); say(''); }
 function quit() {
   const id = R?.quiz.id || detailQuiz?.id;
   if (R && !R.finished && !quitArmed) { quitArmed = true; $('quit').textContent = 'Click again to quit'; setTimeout(() => { quitArmed = false; $('quit').textContent = 'Quit'; }, 3000); return; }
@@ -632,6 +689,7 @@ $('quit').onclick = quit;
 
 async function startRun(quizId, diff) {
   stopRun(); quitArmed = false; $('quit').textContent = 'Quit';
+  const mine = startN;   // leaving, or pressing start twice, makes this start stale
   const isDaily = quizId === 'daily';
   const quiz = isDaily ? { id: 'daily', title: `Daily challenge${DAILY ? ' #' + DAILY.number : ''}`, mode: 'name' } : QUIZZES.find(q => q.id === quizId);
   if (!quiz) { location.hash = '#home'; return; }
@@ -643,53 +701,76 @@ async function startRun(quizId, diff) {
   let j;
   try { j = isDaily ? await api('/api/daily', {}) : await api('/api/runs', { quizId, difficulty: DIFF }); }
   catch (e) {
+    if (mine !== startN) return;
     if (e.body?.needsUsername) { location.hash = '#welcome'; return; }
     if (e.body?.played) { location.hash = '#daily'; return; }
     $('askName').textContent = "Can't start";
-    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><a class="btn" href="${isDaily ? '#daily' : '#quiz/' + esc(quizId)}">Back to the ${isDaily ? 'daily' : 'quiz'}</a>`; return;
+    $('stage').innerHTML = `<p class="notice bad">${esc(e.message)}</p><div class="startrow"><button class="btn pri" id="retry">Try again</button><a class="btn" href="${isDaily ? '#daily' : '#quiz/' + esc(quizId)}">Back to the ${isDaily ? 'daily' : 'quiz'}</a></div>`;
+    $('retry').onclick = () => startRun(quizId, diff); return;
   }
+  if (mine !== startN) return;
   if (isDaily) { quiz.title = `Daily challenge #${j.daily.number}`; $('pTitle').textContent = quiz.title; }
   // A resumed daily carries on from where it was, clock included.
   R = { ...j, quiz, busy: false, t0: Date.now() - (j.elapsedMs || 0), first: j.firstTry || 0, done: j.index || 0 };
   $('askLbl').textContent = { find: '· Click on', name: '· Which flag is this?', type: '· Type the name', colour: '· Build this flag' }[R.mode];
   tick = setInterval(() => { if (R && !R.finished) $('sTime').textContent = fmt(Date.now() - R.t0).replace(/\.\d$/, ''); }, 250);
-  if (R.mode === 'find') $('stage').innerHTML = `<div class="board" id="board">${R.board.map(c => `<button class="card" data-t="${esc(c.t)}" aria-label="Flag">${c.svg}<span class="lbl"></span></button>`).join('')}</div>`;
+  if (R.mode === 'find') $('stage').innerHTML = `<div class="board" id="board">${R.board.map(c => `<button class="card" data-t="${esc(c.t)}" aria-label="${esc(c.alt)}">${c.svg}<span class="lbl"></span></button>`).join('')}</div>`;
   showQ(R.question); stats();
 }
 function stats() { $('sProg').textContent = `${R.done}/${R.total}`; $('sScore').textContent = R.first; }
 
 function showQ(q) {
+  const keyed = $('stage').contains(document.activeElement);   // keep a keyboard player's place when the buttons are replaced
+  drawQ(q);
+  if (keyed && R.mode === 'name') $('opts').firstElementChild.focus({ preventScroll: true });
+}
+function drawQ(q) {
   R.q = q; R.sel = 0;
   if (R.mode === 'find') { $('askName').textContent = q.prompt; return; }
   $('askName').textContent = R.mode === 'colour' ? q.prompt : `Flag ${R.done + 1} of ${R.total}`;
-  if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><div class="opts${q.options.length % 3 === 0 ? ' three' : ''}" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
+  if (R.mode === 'name') $('stage').innerHTML = `<div class="solo"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><div class="opts${q.options.length % 3 === 0 ? ' three' : ''}" id="opts">${q.options.map((o, k) => `<button data-t="${esc(o.t)}"><kbd>${k + 1}</kbd>${esc(o.name)}</button>`).join('')}</div></div>`;
   if (R.mode === 'type') {
-    $('stage').innerHTML = `<div class="solo"><div class="big">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
+    $('stage').innerHTML = `<div class="solo typing"><div class="big" role="img" aria-label="${esc(q.alt)}">${q.svg}</div><form class="typer" id="typer"><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="60" spellcheck="false" aria-label="Flag name" placeholder="Type the flag name"><button class="btn pri">Check</button><button type="button" class="btn" id="skip">Skip</button></form><p class="msg" id="msg">${q.hint ? 'Hint: ' + esc(q.hint) : ''}</p></div>`;
     $('guess').focus();
   }
   if (R.mode === 'colour') {
     R.pick = Array(q.stripes).fill(null);
-    $('stage').innerHTML = `<div class="solo"><div class="build" id="build"></div><div class="pal" id="pal">${q.palette.map(c => `<button data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>
+    $('stage').innerHTML = `<div class="solo"><div class="build" id="build"></div><div class="pal" id="pal">${q.palette.map((c, k) => `<button data-c="${c}" style="background:${c}" title="${esc(q.names[k])}" aria-label="${esc(q.names[k])}"></button>`).join('')}</div>
       <div class="typer"><button class="btn pri" id="check">Check</button><button class="btn" id="clear">Clear</button><button class="btn" id="skip">Skip</button></div><p class="msg" id="msg">Click colours to fill the stripes from top to bottom. Click a stripe to change it.</p></div>`;
     drawBuild();
   }
 }
+const nameOfColour = c => R.q.names[R.q.palette.indexOf(c)] || c;
 function drawBuild(show) {
-  const cols = show || R.pick;
-  $('build').innerHTML = cols.map((c, k) => `<button data-k="${k}" class="${!show && k === R.sel ? 'sel' : ''}" style="${c ? 'background:' + c : ''}" aria-label="Stripe ${k + 1}">${c ? '' : k + 1}</button>`).join('');
+  const cols = show || R.pick, held = document.activeElement?.dataset?.k;
+  $('build').innerHTML = cols.map((c, k) => `<button data-k="${k}" class="${!show && k === R.sel ? 'sel' : ''}" style="${c ? 'background:' + c : ''}" aria-label="Stripe ${k + 1}: ${c ? esc(nameOfColour(c)) : 'empty'}">${c ? '' : k + 1}</button>`).join('');
+  if (held !== undefined) $('build').children[held]?.focus({ preventScroll: true });
 }
 
 async function send(payload, onResp) {
-  if (!R || R.busy || R.finished) return; R.busy = true;
+  const run = R;
+  if (!run || run.busy || run.finished) return; run.busy = true;
   try {
-    const r = await api(`/api/runs/${R.runId}/answer`, { key: R.key, ...payload });
-    R.first = r.firstTry ?? R.first; R.done = r.answered ?? R.done; stats();
+    let r;
+    // On a bad connection, send the same answer again. `n` tells the server which answer it is, so it's only ever marked once.
+    for (let go = 0; ; go++) {
+      try { r = await api(`/api/runs/${run.runId}/answer`, { key: run.key, n: run.n, ...payload }); break; }
+      catch (e) {
+        if (R !== run) throw STOPPED;
+        if (!e.offline || go >= 4) throw e;
+        say('Connection trouble. Trying again…'); await wait(700 * 2 ** go);
+      }
+    }
+    if (R !== run) throw STOPPED;
+    say('');
+    run.n = r.n ?? run.n; run.first = r.firstTry ?? run.first; run.done = r.answered ?? run.done; stats();
     await onResp(r);
     if (r.done) return finish(r.result);
-  } catch (e) { const m = $('msg'); if (m) m.textContent = e.message; else $('askLbl').textContent = e.message; }
-  finally { if (R) R.busy = false; }
+  } catch (e) { if (e !== STOPPED) say(e.message + (e.offline ? ' Your place is saved: answer again to carry on.' : ''), 8000); }
+  finally { run.busy = false; }
 }
-const wait = ms => new Promise(r => setTimeout(r, ms));
+// Waits, then stops there if the player has left the run in the meantime.
+const wait = async ms => { const run = R; await new Promise(r => setTimeout(r, ms)); if (R !== run) throw STOPPED; };
 const shake = el => { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); };
 const leftMsg = r => { const n = Math.max(0, (R.maxTries || 3) - r.tries); return `Not quite. ${n} ${n === 1 ? 'try' : 'tries'} left.`; };
 
@@ -748,7 +829,9 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => {
   const tag = e.target.tagName;
+  if (e.key === 'Escape' && $('signOv').classList.contains('on')) { closeOv('signOv'); return; }
   if (e.key === 'Escape' && !$('v-play').hidden) { quit(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || $('signOv').classList.contains('on')) return;   // Ctrl+1 switches tabs, it isn't an answer
   if (R?.mode === 'name' && /^[1-6]$/.test(e.key) && !$('ov').classList.contains('on')) $('opts')?.children[e.key - 1]?.click();
   if (e.key === 'Enter' && !$('v-quiz').hidden && !['INPUT', 'BUTTON', 'A', 'SELECT'].includes(tag) && !$('qStart').disabled) $('qStart').click();
 });
@@ -771,9 +854,9 @@ function finish(res) {
   const harder = res.score === 100 && up && DIFFS.find(d => d.id === up)?.enabled ? up : null;
   $('sheet').innerHTML = `<h2 id="rTitle">${esc(q.title)}</h2><div style="margin-top:6px">${diffPill(res.difficulty)}</div><div class="bigN">${res.score}%</div><p>${res.firstTry} of ${res.total} first time, in ${fmt(res.durationMs)}.</p>${extra}
     <div class="row"><button class="btn pri" id="again">Play again</button>${harder ? `<a class="btn" href="#play/${esc(q.id)}/${harder}">Try ${esc(diffLabel(harder).toLowerCase())}</a>` : ''}${FLAGS.leaderboards ? `<a class="btn" href="#boards/${esc(q.id)}/${esc(res.difficulty)}">Leaderboard</a>` : ''}<a class="btn ghost" href="#home">All quizzes</a></div>`;
-  $('ov').classList.add('on'); $('again').focus();
+  openOv('ov'); $('again').focus();
   $('again').onclick = () => startRun(q.id, res.difficulty);
-  $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
+  $('sheet').querySelectorAll('a:not([data-signin])').forEach(a => a.addEventListener('click', () => closeOv('ov')));
   loadMe().catch(() => {});
 }
 
@@ -782,17 +865,19 @@ function finishDaily(res) {
   if (res.guest) store.set('pfq-daily-' + d.day, JSON.stringify({ firstTry: r.firstTry, total: r.total, durationMs: r.durationMs, grid: d.grid, maxTries: d.maxTries }));
   $('sheet').innerHTML = `<h2 id="rTitle">Daily challenge #${d.number}</h2>${dailyResultHtml(r, d.number, d.streak || 0, res.guest)}
     <div class="row"><a class="btn" href="#daily">Today's board</a><a class="btn ghost" href="#home">All quizzes</a></div>`;
-  $('ov').classList.add('on'); $('sheet').querySelector('[data-copy]').focus();
-  $('sheet').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('ov').classList.remove('on')));
+  openOv('ov'); $('sheet').querySelector('[data-copy]').focus();
+  $('sheet').querySelectorAll('a:not([data-signin])').forEach(a => a.addEventListener('click', () => closeOv('ov')));
   loadMe().catch(() => {});
 }
 
 // ---------- BOARDS ----------
-let bTab = 'points', bKind = 'best', bDiff = null;
+let bTab = 'points', bKind = 'best', bDiff = null, bAsk = 0;
 // A player's name on a leaderboard, with a small tag for quiz admins.
 const playerName = r => esc(r.name) + (r.admin ? ' <span class="atag" title="Quiz admin">admin</span>' : '');
 const boardTable = rows => `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Score</th><th class="n">Time</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td></tr>`).join('')}</tbody></table>`;
 async function renderBoards(quizId, diff) {
+  if (quizId && !QUIZZES.some(q => q.id === quizId)) quizId = QUIZZES[0].id;
+  if (diff && !DIFFS.some(d => d.id === diff)) diff = null;
   if (quizId) bTab = 'quiz';
   if (!FLAGS.points) bTab = 'quiz';
   $('bTabPoints').disabled = !FLAGS.points;
@@ -806,10 +891,11 @@ async function renderBoards(quizId, diff) {
   $('bKindSpeed').disabled = !FLAGS.speedruns; if (!FLAGS.speedruns) bKind = 'best';
   [...$('bKind').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === bKind));
   $('bOut').innerHTML = '<p class="muted">Loading…</p>';
+  const ask = ++bAsk;
   try {
     if (bTab === 'points') {
-      const rows = await api('/api/leaderboard/points');
-      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Quizzes</th><th class="n">Best runs</th><th class="n">Practice</th><th class="n">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n">${r.quizzes}</td><td class="n">${r.quiz_points.toLocaleString()}</td><td class="n">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
+      const rows = await api('/api/leaderboard/points'); if (ask !== bAsk) return;
+      $('bOut').innerHTML = rows.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n wideonly">Quizzes</th><th class="n wideonly">Best runs</th><th class="n wideonly">Practice</th><th class="n wideonly">Bonus</th><th class="n">Total</th></tr></thead><tbody>${rows.map((r, k) => `<tr class="${ME && r.name === ME.username ? 'mine' : ''}"><td class="n">${k + 1}</td><td>${playerName(r)}</td><td class="n wideonly">${r.quizzes}</td><td class="n wideonly">${r.quiz_points.toLocaleString()}</td><td class="n wideonly">${r.practice_points ? '+' + r.practice_points : '—'}</td><td class="n wideonly">${r.bonus_points ? '+' + r.bonus_points : '—'}</td><td class="n"><b>${r.points.toLocaleString()}</b></td></tr>`).join('')}</tbody></table></div>
         <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">How points work</summary><ul class="muted">
           <li>Your best run on each quiz counts in full. Replaying can't raise it beyond that quiz's maximum, which is shown on every quiz.</li>
           <li>Practice bonus: every run at 80%+ adds 15% of its points, a bit less each time you repeat the same quiz that day, up to 25 a day.</li>
@@ -819,10 +905,10 @@ async function renderBoards(quizId, diff) {
           <li>Easy ×0.5, medium ×1, hard ×2.</li>
           <li>Bonus points come from inviting friends and connecting both sign-in methods.</li></ul></details>` : '<div class="empty">No scores yet. Be the first!</div>';
     } else {
-      const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}?difficulty=${bDiff}${bKind === 'speed' ? '&speedrun=1' : ''}`);
+      const rows = await api(`/api/leaderboard/${encodeURIComponent(sel.value)}?difficulty=${bDiff}${bKind === 'speed' ? '&speedrun=1' : ''}`); if (ask !== bAsk) return;
       $('bOut').innerHTML = rows.length ? boardTable(rows) : `<div class="empty">${bKind === 'speed' ? 'No perfect runs yet. Get every flag first time to set a speedrun.' : 'No scores yet. Be the first!'}</div>`;
     }
-  } catch (e) { $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (e) { if (ask === bAsk) $('bOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 $('bTab').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; bTab = b.dataset.t; if (bTab === 'quiz') location.hash = `#boards/${$('bQuiz').value || QUIZZES[0].id}/${bDiff || DIFF}`; else { location.hash = '#boards'; renderBoards(); } };
 $('bQuiz').onchange = () => { location.hash = `#boards/${$('bQuiz').value}/${bDiff || DIFF}`; };
@@ -860,7 +946,7 @@ async function renderMe() {
   renderInvite();
   renderNotify();
   const linkedN = IDS.filter(i => i.linked).length;
-  $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.${LINKB?.on && !LINKB.earned && IDS.filter(i => i.available).length > 1 ? ` <b style="color:var(--acc)">Connect both for +${LINKB.amount} bonus points.</b>` : LINKB?.earned ? ` <span style="color:var(--ok1)">+${LINKB.amount} bonus earned for connecting both.</span>` : ''}</p>` +
+  $('mIds').innerHTML = `<h2 style="margin:0 0 6px">Sign-in methods</h2><p class="muted" style="margin:0 0 6px">Connect both to sign in either way. Your scores live on this account, whichever you use.${LINKB?.on && !LINKB.earned && IDS.filter(i => i.available).length > 1 ? ` <b style="color:var(--acc)">Connect both for +${LINKB.amount} bonus points.</b>` : LINKB?.earned ? ` <span style="color:var(--okt)">+${LINKB.amount} bonus earned for connecting both.</span>` : ''}</p>` +
     IDS.filter(i => i.linked || i.available).map(i => `<div class="idrow"><div><b>${esc(i.label)}</b> ${i.linked ? '<span class="ok">· connected</span>' : ''}</div>
       ${i.linked ? (linkedN > 1 ? `<button class="btn" data-disc="${esc(i.key)}">Disconnect</button>` : '<span class="muted">Your only sign-in</span>') : `<a class="btn pri" href="${i.key === 'hca' ? '/auth/login' : `/auth/${esc(i.key)}/login`}?link=1">Connect</a>`}</div>`).join('');
   $('mIds').querySelectorAll('[data-disc]').forEach(b => b.onclick = async () => {
@@ -868,11 +954,11 @@ async function renderMe() {
     try { await api(`/api/me/identities/${b.dataset.disc}/disconnect`, {}); await loadMe(); renderMe(); } catch (e) { b.textContent = e.message; }
   });
   const played = QUIZZES.filter(q => DIFFS.some(d => BESTS[q.id + ':' + d.id]));
-  $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
+  $('mBest').innerHTML = played.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th>Quiz</th>${DIFFS.map(d => `<th class="n">${esc(d.label)}</th>`).join('')}</tr></thead><tbody>${played.map(q => `<tr><td><a href="#quiz/${esc(q.id)}">${esc(q.title)}</a></td>${DIFFS.map(d => { const b = BESTS[q.id + ':' + d.id]; return `<td class="n">${b ? `${b.score}% · ${fmt(b.duration_ms)}` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet. <a href="#home">Pick a quiz</a> to get started.</div>';
   try {
     const runs = await api('/api/me/runs');
     const title = id => id === 'daily' ? 'Daily challenge' : QUIZZES.find(q => q.id === id)?.title || id;
-    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th class="n">Practice</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td class="n">${r.practice ? '+' + r.practice : '—'}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
+    $('mRuns').innerHTML = runs.length ? `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th>Quiz</th><th>Difficulty</th><th class="n">Score</th><th class="n">Time</th><th class="n">Points</th><th class="n">Practice</th><th>Status</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(title(r.quiz_id))}</td><td>${diffPill(r.difficulty)}</td><td class="n">${r.score}%</td><td class="n">${fmt(r.duration_ms)}</td><td class="n">${r.points}</td><td class="n">${r.practice ? '+' + r.practice : '—'}</td><td>${r.status === 'removed' ? 'Removed' : r.flagged ? 'Waiting for review' : 'Counted'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No runs yet.</div>';
   } catch (e) { $('mRuns').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -1039,7 +1125,12 @@ function route() {
   if (v !== 'play') stopRun();
   for (const s of VIEWS) $('v-' + s).hidden = s !== v;
   const navV = v === 'play' && a === 'daily' ? 'daily' : v === 'quiz' || v === 'play' ? 'home' : v;
-  document.querySelectorAll('nav.main a[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === navV));
+  document.querySelectorAll('nav.main a[data-v]').forEach(x => {
+    const on = x.dataset.v === navV;
+    x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+    if (on) { const n = x.parentElement; n.scrollLeft = x.offsetLeft - n.offsetLeft - (n.clientWidth - x.offsetWidth) / 2; }   // on a phone the menu scrolls, so bring this tab into view
+  });
+  document.body.classList.toggle('playing', v === 'play');
   if (v === 'home') renderHome();
   if (v === 'quiz') renderQuiz(a);
   if (v === 'play') startRun(a, b);
@@ -1051,25 +1142,37 @@ function route() {
   if (v === 'welcome') { $('wInput').value = ''; $('wCheck').textContent = ''; setTimeout(() => $('wInput').focus(), 50); }
   window.scrollTo(0, 0);
 }
-addEventListener('hashchange', route);
-(async () => {
+function showMeta(m) {
+  $('ver').innerHTML = `${m.env !== 'production' ? `<code>${esc(m.env)}</code> · ` : ''}Version <code>v${esc(m.version)}</code> · commit ${m.commit && m.repo ? `<a href="${esc(m.repo)}/commit/${esc(m.commit)}"><code title="${esc(m.commit)}">${esc(m.short)}</code></a>` : `<code>${esc(m.short)}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
+  if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${esc(m.env.toUpperCase())}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
+}
+document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
+async function boot() {
   const refCode = new URLSearchParams(location.search).get('ref');
+  const invited = refCode ? api('/api/ref/' + encodeURIComponent(refCode)).catch(() => null) : null;
+  let b;
+  for (let go = 0; !b; go++) {
+    try { b = await api('/api/boot'); }
+    catch (e) {
+      if (go < 2) { await new Promise(r => setTimeout(r, 800 * 2 ** go)); continue; }
+      $('boot').innerHTML = `<p>${esc(e.message)}</p><button class="btn pri" id="bootRetry">Try again</button>`;
+      $('bootRetry').onclick = () => { $('boot').textContent = 'Loading the flags…'; boot(); };
+      return;
+    }
+  }
   if (refCode) {
-    INVITER = await api('/api/ref/' + encodeURIComponent(refCode)).catch(() => null);
+    INVITER = await invited;
     if (!INVITER?.inviter) INVITER = null;
     const u = new URL(location.href); u.searchParams.delete('ref'); history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
-fetch('/api/meta').then(r => r.json()).then(m => {
-  const v = document.getElementById('ver');
-  if (v) v.innerHTML = `${m.env !== 'production' ? `<code>${m.env}</code> · ` : ''}Version <code>v${m.version}</code> · commit ${m.commit && m.repo ? `<a href="${m.repo}/commit/${m.commit}"><code title="${m.commit}">${m.short}</code></a>` : `<code title="${m.commit || ''}">${m.short}</code>`}${m.builtAt ? ` · built ${new Date(m.builtAt).toLocaleDateString()}` : ''}`;
-  if (m.env && m.env !== 'production') { document.body.insertAdjacentHTML('afterbegin', `<div class="envbar">${m.env.toUpperCase()}: test site with its own data. Scores here don't count. <a href="https://pride.yershon.dev">Go to the real quiz →</a></div>`); document.title = `[${m.env}] ` + document.title; }
-}).catch(() => {});
-document.querySelectorAll('[data-year]').forEach(e => { e.textContent = new Date().getFullYear(); });
-  const [qz, pv] = await Promise.all([api('/api/quizzes'), api('/api/auth/providers').catch(() => []), loadMe().catch(() => {})]);
-  PROVIDERS = pv;
-  QUIZZES = qz.quizzes; DIFFS = qz.difficulties; PRACTICE = qz.practice;
+  showMeta(b.meta);
+  PROVIDERS = b.providers; QUIZZES = b.quizzes.quizzes; DIFFS = b.quizzes.difficulties; PRACTICE = b.quizzes.practice;
+  await loadMe([b.me, b.daily]);
+  $('boot').remove();
+  addEventListener('hashchange', route);
   route();
-})();
+}
+boot();
 }
 </script>
 </body>

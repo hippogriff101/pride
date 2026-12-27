@@ -295,9 +295,11 @@ app.get('/auth/callback', c => finishLogin(c, 'hca'));
 app.get('/auth/:provider/callback', c => finishLogin(c, c.req.param('provider')));
 
 const APP_ENV = env.APP_ENV || 'production';
-app.get('/api/meta', c => c.json({ ...VERSION, env: APP_ENV, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev', repo: REPO, license: 'MIT' }));
+const META = { ...VERSION, env: APP_ENV, creator: { name: 'Freddie', url: 'https://freddieyershon.co.uk/?ref=pride.yershon.dev' }, builtWith: 'Claude Opus 5.5', contact: 'pride@yershon.dev', repo: REPO, license: 'MIT' };
+app.get('/api/meta', c => c.json(META));
 
-app.get('/api/auth/providers', c => c.json(Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }))));
+const providerInfo = c => Object.entries(PROVIDERS).filter(([k]) => providerOk(c, k)).map(([key, p]) => ({ key, label: p.label }));
+app.get('/api/auth/providers', c => c.json(providerInfo(c)));
 
 app.post('/api/me/identities/:provider/disconnect', async c => {
   const r = needUser(c); if (r) return r;
@@ -328,9 +330,9 @@ app.post('/auth/logout', async c => {
 });
 
 // ---------- public API ----------
-app.get('/api/me', async c => {
+const meInfo = async c => {
   const u = me(c), flags = c.get('flags');
-  if (!u) return c.json({ user: null, flags });
+  if (!u) return ({ user: null, flags });
   // All of these are independent, so they run side by side: this is the first thing every page load waits for.
   const [bests, ref, pt, ids, lb] = await Promise.all([
     q(`SELECT DISTINCT ON (quiz_id, difficulty) quiz_id, difficulty, score, duration_ms, points FROM runs
@@ -357,9 +359,10 @@ app.get('/api/me', async c => {
     invitedBy: ref.invited_by, rewarded: u.referral_rewarded, ...REFERRAL };
   const identities = Object.entries(PROVIDERS).map(([key, p]) => ({ key, label: p.label, linked: ids.some(i => i.provider === key), available: providerOk(c, key) }));
   const linkBonus = { amount: LINK_BONUS, earned: !!lb, on: !!flags.link_bonus };
-  return c.json({ flags, bests, referral, practiceToday: pt.today, identities, linkBonus, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
+  return ({ flags, bests, referral, practiceToday: pt.today, identities, linkBonus, user: { username: u.username, admin: u.is_admin, banned: !!u.banned_at, banReason: u.ban_reason,
     canChangeUsername: !u.username || (flags.username_changes && (!nextChange || nextChange < new Date())), nextUsernameChange: nextChange } });
-});
+};
+app.get('/api/me', async c => c.json(await meInfo(c)));
 
 // ---------- Slack messages: a player's own switches ----------
 const NOTIFY_KEYS = Object.keys(NOTIFY);
@@ -423,15 +426,16 @@ app.post('/api/me/username', async c => {
 const MAX_POINTS = Object.fromEntries(QUIZZES.map(qz => [qz.id, Object.fromEntries(Object.keys(DIFFS).map(d => {
   const st = newRunState(qz, d); st.firstTry = st.qs.length; return [d, pointsBreakdown(st, 0).max];
 }))]));
-app.get('/api/quizzes', c => {
+const quizInfo = async c => {
   const f = c.get('flags');
-  return c.json({
+  return ({
     quizzes: QUIZZES.map(({ id, title, short, blurb, mode, set, setName, count, flag: fk }) => ({ id, title, short, blurb, mode, set, setName, count, enabled: !!f[fk],
       maxPoints: Object.fromEntries(Object.keys(DIFFS).map(d => [d, MAX_POINTS[id][d]])) })),
     practice: PRACTICE,
     difficulties: Object.values(DIFFS).map(d => ({ id: d.id, label: d.label, blurb: d.blurb, mult: d.mult, enabled: d.id === 'medium' || !!f['difficulty_' + d.id] })),
   });
-});
+};
+app.get('/api/quizzes', async c => c.json(await quizInfo(c)));
 
 app.get('/api/me/runs', async c => {
   const r = needUser(c); if (r) return r;
@@ -499,10 +503,10 @@ app.get('/api/leaderboard/daily', async c => {
   return c.json({ day, number: dailyNumber(day), rows });
 });
 
-app.get('/api/daily', async c => {
+const dailyInfo = async c => {
   const u = me(c), day = today();
   const out = { day, number: dailyNumber(day), count: DAILY.count, enabled: flag(c, 'daily'), nextAt: new Date(dayMs(day) + DAY_MS).toISOString(), played: null, active: false, streak: 0 };
-  if (!u) return c.json(out);
+  if (!u) return (out);
   const r = await one(`SELECT status, state, started_at, duration_ms, flagged FROM runs WHERE user_id = $1 AND daily_day = $2`, [u.id, day]);
   if (r?.status === 'active' && Date.now() - new Date(r.started_at) < RUN_TTL_MS) out.active = true;
   else if (r?.status === 'finished') {
@@ -510,8 +514,9 @@ app.get('/api/daily', async c => {
     if (!r.flagged) out.played.rank = await dailyRank(day, out.played.score, r.duration_ms, u.id);
   } else if (r) out.played = { status: r.status === 'removed' ? 'removed' : 'unfinished' };
   out.streak = await dailyStreak(u.id);
-  return c.json(out);
-});
+  return (out);
+};
+app.get('/api/daily', async c => c.json(await dailyInfo(c)));
 
 app.get('/api/leaderboard/:quiz', async c => {
   const quiz = quizById(c.req.param('quiz')); if (!quiz) return c.json({ error: 'No such quiz' }, 404);
@@ -526,6 +531,12 @@ app.get('/api/leaderboard/:quiz', async c => {
     JOIN users u ON u.id = b.user_id
     ORDER BY ${speed ? 'b.duration_ms ASC' : 'b.score DESC, b.duration_ms ASC'} LIMIT $3`, [quiz.id, diff, limit])).rows);
   return c.json(rows);
+});
+
+// Everything the page needs to start, in one request instead of four.
+app.get('/api/boot', async c => {
+  const [me, daily, quizzes] = await Promise.all([meInfo(c), dailyInfo(c), quizInfo(c)]);
+  return c.json({ me, daily, quizzes, providers: providerInfo(c), meta: META });
 });
 
 // ---------- runs: the server owns the questions, the answers and the clock ----------
@@ -558,7 +569,7 @@ app.post('/api/runs', async c => {
   const key = rid();
   const run = await one(`INSERT INTO runs (user_id, quiz_id, difficulty, run_key, state, ip_hash) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [u?.id || null, quiz.id, d.id, key, st, ipHash(ipOf(c))]);
-  return c.json({ runId: run.id, key, guest: !u, difficulty: d.id, maxTries: st.maxTries, ...publicStart(st), question: publicQuestion(st), index: 0 });
+  return c.json({ runId: run.id, key, guest: !u, difficulty: d.id, maxTries: st.maxTries, ...publicStart(st), question: publicQuestion(st), index: 0, n: 0 });
 });
 
 // Start today's daily, or pick up the one already in progress (its clock keeps running, so leaving
@@ -568,7 +579,7 @@ app.post('/api/daily', async c => {
   const b = banned(c, u); if (b) return b;
   const no = cantStart(c, u, 'daily'); if (no) return no;
   const payload = (run, st) => ({ runId: run.id, key: run.run_key, guest: !u, difficulty: st.diff, maxTries: st.maxTries, ...publicStart(st),
-    question: publicQuestion(st), index: st.i, firstTry: st.firstTry, elapsedMs: Date.now() - new Date(run.started_at), daily: { day, number: dailyNumber(day) } });
+    question: publicQuestion(st), index: st.i, n: st.n || 0, firstTry: st.firstTry, elapsedMs: Date.now() - new Date(run.started_at), daily: { day, number: dailyNumber(day) } });
   const played = () => c.json({ error: "You've already played today's daily. A new one starts at midnight UTC.", played: true }, 409);
   if (u) {
     const prev = await one(`SELECT id, run_key, state, status, started_at FROM runs WHERE user_id = $1 AND daily_day = $2`, [u.id, day]);
@@ -630,8 +641,8 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // finishing together could take every connection and then all wait for another, freezing the site.
 // Instead each save only lands if the run hasn't changed since it was read (state.n counts saves).
 // Two answers at the same moment: one wins, and the other is worked out again from the new state.
-const saveRun = async (run, st, set, params) => {
-  const was = st.n || 0; st.n = was + 1;
+const saveRun = async (run, st, resp, set, params) => {
+  const was = st.n || 0; st.n = was + 1; st.last = resp;
   const r = await q(`UPDATE runs SET state = $2${set} WHERE id = $1 AND status = 'active' AND COALESCE((state->>'n')::int, 0) = $3`, [run.id, st, was, ...params]);
   return r.rowCount === 1;
 };
@@ -641,13 +652,20 @@ app.post('/api/runs/:id/answer', async c => {
   for (let attempt = 0; attempt < 5; attempt++) { const res = await answer(c, body); if (res) return res; }
   return c.json({ error: 'Too many answers at once. Try that again.' }, 409);
 });
+const withQuestion = (st, last) => ({ ...last, n: st.n, ...((last.correct || last.skipped) && !last.done ? { question: publicQuestion(st) } : {}) });
 // One go at answering. Returns nothing if another answer got in first.
 async function answer(c, body) {
     const run = await one('SELECT * FROM runs WHERE id = $1', [c.req.param('id')]);
     const u = me(c);
     if (!run || run.run_key !== body.key || (run.user_id && run.user_id !== u?.id)) return c.json({ error: 'Run not found' }, 404);
-    if (run.status !== 'active') return c.json({ error: 'This run is over. Start a new one.' }, 409);
     const st = run.state, now = Date.now();
+    // The browser says how many answers it has seen (n). If it's one behind, its last answer did land but
+    // the reply got lost on the way, on a train say, so send that reply again instead of marking it twice.
+    if (Number.isInteger(body.n) && body.n !== (st.n || 0)) {
+      if (body.n === st.n - 1 && st.last && run.status !== 'abandoned') return c.json(withQuestion(st, st.last));
+      return c.json({ error: 'This run moved on in another tab. Start a new one.' }, 409);
+    }
+    if (run.status !== 'active') return c.json({ error: 'This run is over. Start a new one.' }, 409);
     if (now - new Date(run.started_at) > RUN_TTL_MS) {
       await q(`UPDATE runs SET status = 'abandoned' WHERE id = $1 AND status = 'active'`, [run.id]);
       return c.json({ error: 'This run timed out after an hour.' }, 409);
@@ -697,7 +715,11 @@ async function answer(c, body) {
         practice = practiceFor(points, score, t.repeats, t.earned);
         practiceLeft = PRACTICE.dailyCap - t.earned - practice;
       }
-      if (!await saveRun(run, st, `, status = 'finished', finished_at = now(), duration_ms = $4, score = $5, points = $6, flagged = $7, flag_reason = $8, points_v = $9, practice = $10`,
+      resp.done = true;
+      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id && !isDaily ? breakdown : null, referral: null, practice, practiceLeft,
+        flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty, previousBest: null, rank: null,
+        daily: isDaily ? { day: st.daily, number: dailyNumber(st.daily), grid: st.res, maxTries: st.maxTries } : null };
+      if (!await saveRun(run, st, resp, `, status = 'finished', finished_at = now(), duration_ms = $4, score = $5, points = $6, flagged = $7, flag_reason = $8, points_v = $9, practice = $10`,
         [duration, score, points, reasons.length > 0, reasons.join('; ') || null, POINTS_VERSION, practice])) return;
       if (run.user_id) forget(isDaily ? 'daily:' : `quiz:${run.quiz_id}:${run.difficulty}:`);
       let pb = null, rank = null, referral = null, daily = null;
@@ -717,15 +739,12 @@ async function answer(c, body) {
         rank = (await one(`SELECT COUNT(*)::int + 1 AS r FROM (${BEST_PER_USER} AND r.user_id <> $5 ORDER BY r.user_id, r.score DESC, r.duration_ms ASC) b
           WHERE b.score > $3 OR (b.score = $3 AND b.duration_ms < $4)`, [run.quiz_id, run.difficulty, bs, bd, run.user_id])).r;
       }
-      resp.done = true;
-      resp.result = { score, durationMs: duration, firstTry: st.firstTry, total: st.qs.length, points, breakdown: run.user_id && !isDaily ? breakdown : null, referral, practice, practiceLeft,
-        flagged: reasons.length > 0, guest: !run.user_id, difficulty: run.difficulty,
-        previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null, rank, daily };
+      Object.assign(resp.result, { referral, rank, daily, previousBest: pb ? { score: pb.score, durationMs: pb.duration_ms } : null });
+      resp.n = st.n;
       return c.json(resp);
     }
-    if (!await saveRun(run, st, '', [])) return;
-    if (ok || resp.skipped) resp.question = publicQuestion(st);
-    return c.json(resp);
+    if (!await saveRun(run, st, resp, '', [])) return;
+    return c.json(withQuestion(st, resp));
 }
 
 // ---------- admin ----------

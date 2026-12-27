@@ -124,10 +124,25 @@ export function newRunState(q, diffId) {
   return st;
 }
 
+// Plain names for colours, so screen readers can describe a flag and palette buttons aren't just hex codes.
+export function colourName(c) {
+  const [r, g, b] = hex(c).map(v => v / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (l > .97) return 'white';
+  if (l < .09 || (sat < .1 && l < .2)) return 'black';
+  if (sat < .12) return l > .7 ? 'light grey' : l < .4 ? 'dark grey' : 'grey';
+  const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  if (h >= 15 && h < 45 && l < .35) return 'brown';
+  const hue = h < 15 || h >= 345 ? (l > .75 ? 'pink' : 'red') : h < 42 ? 'orange' : h < 68 ? 'yellow' : h < 165 ? 'green' : h < 190 ? 'turquoise' : h < 250 ? 'blue' : h < 315 ? 'purple' : 'pink';
+  return l > .72 ? 'light ' + hue : l < .33 ? 'dark ' + hue : hue;
+}
+const EXTRA = { progress: ', with a striped arrow on the left', demi: ', with a black triangle on the left', intersex: ', with a purple ring' };
+export const describe = f => `Flag: ${colours(f).map(colourName).join(', ')}${EXTRA[f.extra] || ''}`;
+
 // What the browser is allowed to see for the run as a whole.
 export function publicStart(st) {
   const out = { mode: st.mode, total: st.qs.length };
-  if (st.mode === 'find') out.board = st.board.map(id => ({ t: st.tokens[id], svg: svg(FLAGS[id]) }));
+  if (st.mode === 'find') out.board = st.board.map(id => ({ t: st.tokens[id], svg: svg(FLAGS[id]), alt: describe(FLAGS[id]) }));
   return out;
 }
 
@@ -137,9 +152,9 @@ export function publicQuestion(st) {
   const f = FLAGS[q.f];
   switch (st.mode) {
     case 'find': return { prompt: f.name };
-    case 'name': return { svg: svg(f), options: q.opts.map(o => ({ t: o.t, name: FLAGS[o.f].name })) };
-    case 'type': return st.diff === 'easy' ? { svg: svg(f), hint: `Starts with "${f.name[0]}"` } : { svg: svg(f) };
-    case 'colour': return { prompt: f.name, stripes: f.stripes.length, palette: q.palette.map(c => '#' + c) };
+    case 'name': return { svg: svg(f), alt: describe(f), options: q.opts.map(o => ({ t: o.t, name: FLAGS[o.f].name })) };
+    case 'type': return st.diff === 'easy' ? { svg: svg(f), alt: describe(f), hint: `Starts with "${f.name[0]}"` } : { svg: svg(f), alt: describe(f) };
+    case 'colour': return { prompt: f.name, stripes: f.stripes.length, palette: q.palette.map(c => '#' + c), names: q.palette.map(colourName) };
   }
 }
 
@@ -151,9 +166,14 @@ function lev(a, b) {
     d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
+const candidates = f => [norm(f.name), ...f.aliases.map(norm)];
 export function typedMatches(f, input, diff = 'medium') {
-  const s = norm(input).replace(/ flag$/, ''); if (!s) return false;
-  const cands = [norm(f.name), ...f.aliases.map(norm)];
+  const s = norm(input).replace(/ (pride )?flag$/, ''); if (!s) return false;
+  const cands = candidates(f);
+  if (cands.includes(s)) return true;
+  // Forgiving spelling must not accept a different flag: "bisexual" is only a few letters from "pansexual".
+  const near = Math.min(...cands.map(c => lev(c, s)));
+  if (FLAGS.some(o => o !== f && candidates(o).some(c => lev(c, s) <= near))) return false;
   if (diff === 'hard') return cands.includes(s);
   if (diff === 'easy') return cands.some(c => c === s || (c.length >= 4 && lev(c, s) <= 2) || (c.length >= 9 && lev(c, s) <= 3));
   return cands.some(c => c === s || (c.length >= 6 && lev(c, s) <= 1) || (c.length >= 10 && lev(c, s) <= 2));
