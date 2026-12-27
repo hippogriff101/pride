@@ -2,6 +2,42 @@
 
 What changed in each release of the Pride flag quiz. Players first, then admins and developers. Versions follow the rules in `AGENTS.md` → Releasing: feature releases bump the minor number, fix releases the patch.
 
+## 2.0.0
+
+The biggest update so far: more reasons to come back, and a quiz that keeps working when a crowd turns up.
+
+**Players**
+- **Keep your streak.** Miss a day of the daily challenge and a streak freeze covers it. You earn one for every 7 days of a streak, and can hold two. The Daily page has a calendar of every daily you've played.
+- **This week's race.** A new leaderboard starts from zero every Monday, so anyone can win. Every board now shows your own place, even outside the top 50.
+- **Learn the ones you miss.** Each run ends with the flags you got wrong. The quiz remembers which flags you know, and **Your tricky flags** practises the rest.
+- **Badges** for streaks, perfect runs, learning flags and more. They're on My scores.
+- **Guests keep their scores.** Play first, then sign in within a day and your runs come with you. For the daily, it's your first go that counts.
+- **Daily reminder, only if you ask.** Turn on **Remind me** to get one notification in the evening, on days you haven't played.
+- **Install it as an app** on your phone or computer. Shared links now show a picture.
+- **Bad signal is fine.** If your connection drops, the quiz sends your answer again and never counts it twice. Reload in the middle of a run and you can carry on.
+- **Works on more devices.** Fixed for small phones, phones held sideways, older browsers, keyboards, screen readers and Reduce Motion. If you have Reduce Motion on, you can now see which answer was right.
+- The Back button no longer starts a new run after you finish one.
+- You stay signed in as long as you visit once a month.
+- **Suggest a flag** if we're missing one.
+
+**Admins**
+- **Merge this soon.** 1.9.0 can freeze when many players finish at once, and can crash if two copies start together. Both are fixed. In a local test, 500 players at once all finished with no errors.
+- New flags, all **on** when this deploys: `weekly_board`, `quiz_tricky`, `badges` and `push`. Set any of them to admins or off if you don't want it yet.
+- The dashboard shows daily, weekly and monthly active players, with a 30-day chart.
+- **Slack bot.** It can post deploy notes and a daily digest to an admin channel, and send players reminders, weekly recaps and milestones. It's off until you set `SLACK_BOT_TOKEN`, and messages to players also need the `slack_dms` flag, which starts **off**.
+- Hack Club sign-in now asks for the player's Slack ID, so players see the consent screen once more.
+- New variables, all optional: `SLACK_BOT_TOKEN`, `SLACK_ADMIN_CHANNEL`, `SLACK_SIGNING_SECRET`, `SLACK_REMINDER_HOUR_UTC` (default 18), `DB_POOL` (default 15) and `BOARD_CACHE_MS` (default 3000).
+- Guests on one network can start 10,000 runs an hour between them, so a school or an event isn't locked out. One browser can still start 30.
+- Once a day has passed, guest runs that nobody claimed lose their network hash. This applies to old runs too, and can't be undone.
+
+**Developers**
+- New endpoints: `GET /api/boot`, `/api/leaderboard/week`, `/api/me/standing`, `/api/me/flags`, `/api/me/badges` and `/api/me/push`; `POST /api/me/claim`, `/api/me/push`, `/api/me/push/off`, `/slack/events` and `/slack/interactivity`.
+- Answers carry a number `n`, so sending one twice is safe. Leaderboards are worked out once and shared for a few seconds.
+- The schema runs one statement at a time under a lock, so two servers starting together no longer deadlock.
+- `npm test` runs its parts side by side. `npm run test:browser` plays the quiz in Chromium, Firefox and WebKit, and CI runs all three. `test/load.mjs` is the load test.
+- New dependency: `web-push`. Its keys are made on first start and kept in the database.
+- Schema (add-only): new tables `active_days`, `settings`, `push_subs` and `slack_sends`, plus new columns and indexes on `runs` and `users`. `POINTS_VERSION` is unchanged.
+
 ## 1.9.0
 
 **Players**
