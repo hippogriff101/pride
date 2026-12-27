@@ -31,6 +31,7 @@ export const FLAG_DEFS = [
   { key: 'badges', def: 'on', states: ROLLOUT, group: 'Learn', label: 'Badges', desc: 'Badges for things like a first perfect run, a daily streak or knowing every flag. Shown on My scores.' },
   { key: 'flag_guide', def: 'on', states: ROLLOUT, group: 'Learn', label: 'Flag guide', desc: 'A searchable page about every flag: what its colours mean, who made it and when.' },
   { key: 'history', def: 'on', states: ROLLOUT, group: 'Learn', label: 'History timeline', desc: 'A scrolling timeline of LGBTQ+ rights, with a guess-the-year game.' },
+  { key: 'push', def: 'on', states: ROLLOUT, requires: ['daily'], group: 'Site', label: 'Browser reminders', desc: "Lets players switch on a daily reminder notification. It's sent in their evening, only if they haven't played the daily, and stops after a week away. Off: nothing is sent." },
   { key: 'slack_dms', def: 'off', states: ROLLOUT, group: 'Slack', label: 'Slack messages to players', desc: 'Daily reminders, weekly recaps and anniversaries by Slack DM, for players who signed in with Hack Club and have not switched them off. Admins only: just admins get them, to try it first. Needs SLACK_BOT_TOKEN.' },
   { key: 'anti_cheat', def: 'on', states: SWITCH, group: 'Safety', label: 'Hold suspicious runs', desc: 'Keep too-fast or robotic runs off the leaderboards until an admin reviews them. Off: every run counts straight away.' },
 ];

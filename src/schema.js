@@ -167,4 +167,19 @@ CREATE INDEX IF NOT EXISTS users_slack_id ON users (slack_id) WHERE slack_id IS 
 CREATE INDEX IF NOT EXISTS runs_points ON runs (user_id, quiz_id, points DESC) INCLUDE (practice, daily_day) WHERE status = 'finished' AND NOT flagged;
 CREATE INDEX IF NOT EXISTS runs_active ON runs (started_at) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS runs_finished ON runs (finished_at) WHERE status = 'finished';
+
+-- Things the server makes for itself, like the keys that sign browser notifications.
+CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL);
+-- Browsers that asked for the daily reminder. tz is the player's time zone, so it arrives in their evening.
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint text PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  tz text NOT NULL DEFAULT 'UTC',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_sent_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
 `;

@@ -14,7 +14,8 @@
   "dependencies": {
     "@hono/node-server": "^2.2.0",
     "hono": "^4.13.28",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "web-push": "^4.0.0"
   },
   "version": "1.9.0",
   "devDependencies": {

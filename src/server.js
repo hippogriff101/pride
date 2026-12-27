@@ -16,6 +16,7 @@ import { ADMIN_CHANNEL, slackReady, slackId, slack, sendOnce, slackHint, verifyS
 import { GUIDE } from './guide.js';
 import { staticFiles } from './static.js';
 import { streakFrom, FREEZE } from './streak.js';
+import { pushKeys, subscribe, unsubscribe, sendReminders, EVENING } from './push.js';
 import { HISTORY } from './history.js';
 
 const env = process.env;
@@ -388,6 +389,38 @@ app.post('/api/me/notifications', async c => {
   for (const key of NOTIFY_KEYS) if (typeof body[key] === 'boolean') { await setNotify(u.id, key, body[key]); u['notify_' + key] = body[key]; }
   return c.json(notifyState(u, c.get('flags')));
 });
+
+// ---------- browser reminders ----------
+app.get('/api/me/push', async c => {
+  const r = needUser(c); if (r) return r;
+  if (!flag(c, 'push')) return c.json({ available: false });
+  return c.json({ available: true, key: (await pushKeys(q)).publicKey, hour: EVENING.from, endpoints: (await q('SELECT endpoint FROM push_subs WHERE user_id = $1', [me(c).id])).rows.map(x => x.endpoint) });
+});
+app.post('/api/me/push', async c => {
+  const r = needUser(c); if (r) return r;
+  if (!flag(c, 'push')) return c.json({ error: 'Reminders are switched off right now.' }, 403);
+  if (limited('push:' + me(c).id, 30, 3600e3)) return c.json({ error: 'Too many changes. Try again later.' }, 429);
+  const no = await subscribe(q, me(c).id, await c.req.json().catch(() => ({})) || {});
+  return no ? c.json({ error: no }, 400) : c.json({ ok: true });
+});
+app.post('/api/me/push/off', async c => {
+  const r = needUser(c); if (r) return r;
+  await unsubscribe(q, me(c).id, (await c.req.json().catch(() => ({})))?.endpoint);
+  return c.json({ ok: true });
+});
+// TEST_EVENING_NOW makes every hour count as evening, for the tests.
+let pushing = false;
+async function pushTick() {
+  const states = await loadFlags(q);
+  if (pushing || states.push === 'off' || states.daily === 'off') return;
+  pushing = true;
+  try {
+    const day = today(), number = dailyNumber(day);
+    const n = await sendReminders(q, { day, everyone: states.push === 'on' && states.daily === 'on', evening: env.TEST_EVENING_NOW ? { from: 0, until: 24 } : EVENING,
+      message: async userId => { const streak = await dailyStreak(userId); return { title: streak > 1 ? `Keep your ${streak}-day streak going` : "Today's flags are waiting", body: `Daily challenge #${number}: ${DAILY.count} flags, about a minute.`, url: '/#daily' }; } });
+    if (n.sent + n.gone + n.failed) console.log(`reminders: ${n.sent} sent, ${n.gone} expired, ${n.failed} failed`);
+  } finally { pushing = false; }
+}
 
 app.get('/api/ref/:code', async c => {
   const u = await one('SELECT username FROM users WHERE referral_code = $1 AND banned_at IS NULL', [c.req.param('code')]);
@@ -1064,6 +1097,7 @@ const DM_CANDIDATES = `SELECT u.id, u.slack_id, u.username, u.is_admin, u.notify
     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS joined,
     EXISTS (SELECT 1 FROM runs r WHERE r.user_id = u.id AND r.daily_day = $1::date) AS started_daily,
     EXISTS (SELECT 1 FROM active_days a WHERE a.user_id = u.id AND a.day > $1::date - 7) AS recent,
+    EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id) AS has_push,
     NOT EXISTS (SELECT 1 FROM slack_sends s WHERE s.target = u.slack_id AND s.status = 'sent' AND s.kind = ANY($2)) AS first
   FROM users u
   WHERE u.slack_id IS NOT NULL AND u.username IS NOT NULL AND u.banned_at IS NULL AND u.slack_dm_stopped IS NULL AND ($3 OR u.is_admin)
@@ -1080,7 +1114,8 @@ async function sendPlayerDms(day, states) {
     const m = u.notify_milestones ? milestoneFor(u.joined, day) : null;
     const w = week && u.notify_weekly ? week.get(u.id) : null;
     // Daily nudges stop after a week without a visit, so the bot never nags someone who has moved on.
-    const remind = u.notify_daily && u.recent && !u.started_daily && flags.daily;
+    // Anyone with the browser reminder gets that one instead, not both.
+    const remind = u.notify_daily && u.recent && !u.started_daily && flags.daily && !(u.has_push && flags.push);
     if (!m && !w && !remind) continue;
     const msg = playerMessage({ baseUrl: BASE_URL, first: u.first, milestone: m && await milestonePart(u, m), weekly: w && await weeklyPart(u, day, w, flags), reminder: remind ? await reminderPart(u, day) : null });
     const r = await sendOnce(q, { target: u.slack_id, userId: u.id, kind: msg.kind, period: day, text: msg.text, blocks: msg.blocks });
@@ -1304,6 +1339,8 @@ setInterval(() => {
 }
 slackTick().catch(e => console.error('slack tick failed:', e.message));
 setInterval(() => slackTick().catch(e => console.error('slack tick failed:', e.message)), 60e3).unref();
+pushTick().catch(e => console.error('reminders failed:', e.message));
+setInterval(() => pushTick().catch(e => console.error('reminders failed:', e.message)), env.TEST_EVENING_NOW ? 500 : 60e3).unref();
 const port = +(env.PORT || 3000);
 const server = serve({ fetch: app.fetch, port }, () => console.log(`pride quiz v${VERSION.version} (${VERSION.short}) on :${port}`));
 // On a deploy, finish the requests already in progress before going, so nobody's answer is lost.
