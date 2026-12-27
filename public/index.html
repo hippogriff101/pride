@@ -475,8 +475,8 @@ const api = async (path, body) => {
     return j;
   } finally { clearTimeout(timer); }
 };
-let netT;
-function say(text, ms) { clearTimeout(netT); $('net').textContent = text; $('net').hidden = !text; if (ms) netT = setTimeout(() => say(''), ms); }
+let netT, netKeep = false;   // keep: good news that should outlast a change of page
+function say(text, ms, keep = false) { clearTimeout(netT); netKeep = keep; $('net').textContent = text; $('net').hidden = !text; if (ms) netT = setTimeout(() => say(''), ms); }
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const STRIPES = { all: ['E40303','FF8C00','FFED00','008026','004CFF','732982'], s: ['D60270','D60270','9B4F96','0038A8','0038A8'], g: ['5BCEFA','F5A9B8','FFFFFF','F5A9B8','5BCEFA'], c: ['000000','784F17','E40303','FF8C00','FFED00','008026','004CFF','732982'],
   'type-all': ['FCF434','FFFFFF','9C59D1','2C2C2C'], 'sprint-10': ['FF218C','FFD800','21B1FF'], 'colour-builder': ['D52D00','FF9A56','FFFFFF','D362A4','A30262'] };
@@ -726,7 +726,7 @@ $('qStart').onclick = () => { if (detailQuiz) location.hash = `#play/${detailQui
 // ---------- PLAY ----------
 let R = null, tick = null, quitArmed = false, startN = 0;
 const STOPPED = {};   // thrown to drop whatever was still happening in a run the player has left
-function stopRun() { startN++; clearInterval(tick); R = null; closeOv('ov'); say(''); }
+function stopRun() { startN++; clearInterval(tick); R = null; closeOv('ov'); if (!netKeep) say(''); }
 function quit() {
   const id = R?.quiz.id || detailQuiz?.id;
   if (R && !R.finished && !quitArmed) { quitArmed = true; $('quit').textContent = 'Click again to quit'; setTimeout(() => { quitArmed = false; $('quit').textContent = 'Quit'; }, 3000); return; }
@@ -1018,7 +1018,7 @@ async function saveName(input, out) {
   catch (e) { out.textContent = e.message; out.className = 'ucheck no'; return false; }
 }
 liveCheck($('wInput'), $('wCheck')); liveCheck($('mInput'), $('mCheck'));
-$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) { const kept = await claimGuestRuns(); location.hash = '#home'; if (kept) setTimeout(() => say(kept, 6000), 100); } };
+$('wForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('wInput'), $('wCheck'))) { const kept = await claimGuestRuns(); if (kept) say(kept, 6000, true); location.hash = '#home'; } };
 $('mEdit').onclick = () => { $('mForm').hidden = false; $('mInput').value = ME.username; $('mCheck').textContent = ''; $('mInput').select(); };
 $('mCancel').onclick = () => { $('mForm').hidden = true; };
 $('mForm').onsubmit = async e => { e.preventDefault(); if (await saveName($('mInput'), $('mCheck'))) renderMe(); };
@@ -1260,7 +1260,7 @@ async function boot() {
   $('boot').remove();
   addEventListener('hashchange', route);
   route();
-  if (kept) say(kept, 6000);
+  if (kept) say(kept, 6000, true);
 }
 boot();
 }
