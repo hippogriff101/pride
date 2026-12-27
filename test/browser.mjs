@@ -168,6 +168,43 @@ async function run(engine) {
         await page.click('#qStart'); await page.waitForSelector('#opts'); await page.click('#quit'); await page.click('#quit'); await page.waitForSelector('#v-quiz:not([hidden])');
         await page.goBack(); await page.waitForTimeout(200); assert.equal(started, 2);
       });
+      const wideName = await player('WWWWMMMM' + tag.slice(-10)), late = await player('late_' + tag);
+      await check('Home holds still while its cards load, and catches up after a run', { cookie: late }, async page => {
+        const slow = ms => async r => { await new Promise(k => setTimeout(k, ms)); await r.continue(); };
+        await page.route(/leaderboard\/week|me\/flags/, slow(700)); await go(page, '#home');
+        const top = () => page.evaluate(() => document.querySelector('#groups .qc').getBoundingClientRect().top + scrollY), before = await top();
+        await page.waitForTimeout(1500); const moved = Math.abs(await top() - before);
+        assert.ok(moved < 30, `the first quiz moved ${moved}px`);
+        await page.route('**/api/me', slow(700));
+        await page.evaluate(() => { location.hash = '#play/daily'; }); await page.waitForSelector('#opts');
+        for (let i = 0; i < 10; i++) await answerName(page);
+        await finished(page); await page.evaluate(() => { location.hash = '#home'; });
+        await page.waitForFunction(() => document.querySelector('#dailyCard .egrid'));   // played, not "Play"
+      });
+      await check('daily results and a very wide name fit narrow phones', { cookie: wideName }, async page => {
+        await go(page, '#play/daily'); await page.waitForSelector('#opts');
+        for (let i = 0; i < 10; i++) await answerName(page);
+        await finished(page);
+        for (const width of [320, 360, 375, 390]) {
+          await page.setViewportSize({ width, height: 700 });
+          const over = await page.evaluate(() => { const s = document.getElementById('sheet'); return s.scrollWidth - s.clientWidth; });
+          assert.ok(over <= 0, `results are ${over}px too wide at ${width}`);
+        }
+        for (const h of ['#boards/week', '#boards/points', '#me']) {
+          await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(500);
+          for (const width of [320, 375, 390]) {
+            await page.setViewportSize({ width, height: 700 });
+            const over = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main > section:not([hidden]) :is(table, .big-name), #who')].filter(e => !e.closest('[role=region]')).map(e => e.getBoundingClientRect().right)) - innerWidth);
+            assert.ok(over <= 0, `${h} runs ${over}px off a ${width}px screen`);
+          }
+        }
+      });
+      await check('a tapped reminder waits for the quiz to finish', {}, async page => {
+        const tap = () => page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { open: '#daily' } })));
+        await go(page, '#play/sprint-10/medium'); await page.waitForSelector('#opts'); await tap();
+        await page.waitForFunction(() => document.getElementById('net').textContent.includes('daily')); assert.ok(await page.locator('#opts').isVisible());
+        await go(page, '#home'); await tap(); await page.waitForSelector('#v-daily:not([hidden])');
+      });
       await check('the answer is outlined with motion turned off', {}, async page => {
         await go(page, '#play/find-c/hard'); await page.waitForSelector('#board');
         const name = await page.locator('#askName').textContent();
