@@ -204,6 +204,8 @@ The footer shows the version (`package.json`) and the git commit the running bui
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
 | `DB_WAIT_SECONDS` | Optional. How long the server keeps retrying an unreachable database at boot before it exits (default `120`) |
+| `DB_POOL` | Optional. Most database connections to open at once (default `15`) |
+| `BOARD_CACHE_MS` | Optional. How long a leaderboard's answer is shared between players, in ms (default `3000`) |
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email slack_id`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
@@ -231,6 +233,12 @@ DATABASE_URL=postgres://.../pride_test npm test
 ```
 
 They boot the server twice, to check the schema is safe to re-run, then check the pages, a full guest run and the anti-cheat guards.
+
+To see how it copes with a crowd, `test/load.mjs` has 500 players open the site within three seconds and play a sprint each (local databases only):
+
+```sh
+DATABASE_URL=postgres://localhost/pride_test node test/load.mjs 500 1500
+```
 
 ## CI
 

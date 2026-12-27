@@ -161,4 +161,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_weekly boolean NOT NULL DEFAUL
 ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_milestones boolean NOT NULL DEFAULT true;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS slack_dm_stopped text;
 CREATE INDEX IF NOT EXISTS users_slack_id ON users (slack_id) WHERE slack_id IS NOT NULL;
+
+-- The points board reads every counted run, and the clean-up looks for old active ones.
+CREATE INDEX IF NOT EXISTS runs_points ON runs (user_id, quiz_id, points DESC) INCLUDE (practice, daily_day) WHERE status = 'finished' AND NOT flagged;
+CREATE INDEX IF NOT EXISTS runs_active ON runs (started_at) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS runs_finished ON runs (finished_at) WHERE status = 'finished';
 `;
