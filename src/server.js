@@ -236,10 +236,11 @@ async function awardLinkBonus(userId, c) {
     WHERE NOT EXISTS (SELECT 1 FROM bonus_points WHERE user_id = $1 AND reason = 'link')`, [userId, LINK_BONUS]);
 }
 
-// The admin account that extra admin emails sign in to: the account whose Hack Club email comes first in ADMIN_EMAILS.
+// The admin account that every admin email signs in to: the account whose Hack Club email comes first in ADMIN_EMAILS,
+// looking at accounts with a username before ones that never picked one.
 // An account can hold only one Hack Club sign-in, so the other emails are matched here at sign-in instead of being linked.
 const mainAdmin = () => one(`SELECT u.id FROM users u JOIN identities i ON i.user_id = u.id AND i.provider = 'hca'
-  WHERE lower(u.email) = ANY($1) AND u.banned_at IS NULL ORDER BY array_position($1, lower(u.email)), u.id LIMIT 1`, [ADMIN_EMAILS]);
+  WHERE lower(u.email) = ANY($1) AND u.banned_at IS NULL ORDER BY u.username IS NULL, array_position($1, lower(u.email)), u.id LIMIT 1`, [ADMIN_EMAILS]);
 
 async function finishLogin(c, key) {
   let saved = {};
@@ -276,10 +277,16 @@ async function finishLogin(c, key) {
   }
 
   const adminEmail = who.email && ADMIN_EMAILS.includes(who.email.toLowerCase()) ? who.email.toLowerCase() : null;
-  // An admin email with no account of its own opens the main admin account, so every admin email signs in to the same one.
-  const admin = !owner && adminEmail ? await mainAdmin() : null;
+  // Every admin email signs in to the main admin account. An admin email keeps an account of its own only if that
+  // account has a username. One with no username is passed over for the main admin account, and deleted if it
+  // has no runs either, since then there is nothing in it to lose.
+  const main = adminEmail ? await mainAdmin() : null;
+  const spare = owner && main && main.id !== owner.user_id
+    ? await one('SELECT id FROM users WHERE id = $1 AND username IS NULL AND banned_at IS NULL', [owner.user_id]) : null;
+  if (spare) await q('DELETE FROM users u WHERE u.id = $1 AND u.username IS NULL AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.user_id = u.id)', [spare.id]);
+  const admin = main && (!owner || spare) ? main : null;
   let u;
-  if (owner) {
+  if (owner && !spare) {
     u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name), is_admin = is_admin OR $4,
       slack_id = COALESCE($5, slack_id) WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, !!adminEmail, who.slackId || null]);
   } else if (admin) {
