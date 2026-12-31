@@ -2,6 +2,21 @@
 
 What changed in each release of the Pride flag quiz. Players first, then admins and developers. Versions follow the rules in `AGENTS.md` → Releasing: feature releases bump the minor number, fix releases the patch.
 
+## 2.2.0
+
+**Players**
+- Nothing changes in the quiz this time. This release is for admins.
+
+**Admins**
+- **Every admin email opens the same account.** Signing in with Hack Club using any email in `ADMIN_EMAILS` now opens the main admin account, even if that email had an empty account from an earlier sign-in. It no longer asks you to pick a username. An admin email whose own account has a username still keeps that account.
+- An admin email's own account with no username is deleted at that sign-in if it has no runs.
+- **Choose where your Slack messages go.** The Slack panel on `/admin` lets you set your own Slack member ID, for when you read a different Slack account from the one on your Hack Club sign-in. Signing in again leaves it alone. Set it again on each site, because staging and production have separate databases.
+- There are no new variables.
+
+**Developers**
+- New endpoint: `POST /api/admin/slack/mine`. `GET /api/admin/slack` also returns `mySlackId` and `mySlackFixed`.
+- Schema (add-only): new column `users.slack_id_fixed`. `POINTS_VERSION` is unchanged.
+
 ## 2.1.0
 
 **Players**
