@@ -4,7 +4,8 @@
 //   slack  the Slack bot, across three boots (the schema runs on every boot, so it must be safe to re-run)
 //   down   what happens when the database can't be reached
 // Checks named "Slack: …" belong to the slack part and every other check to core. A small fake of Slack and
-// Hack Club Auth runs alongside, so the Slack bot and sign-in are tested without the real ones.
+// Hack Club Auth runs alongside, so the Slack bot and sign-in are tested without the real ones. Only the slack
+// part is pointed at the fake Hack Club Auth, so checks that sign in are named "Slack: …" too.
 //   DATABASE_URL=postgres://... node test/smoke.mjs core
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -51,7 +52,8 @@ http.createServer((req, res) => {
 const SIGNING_SECRET = 'test-signing-secret';
 const SLACK_ENV = { SLACK_BOT_TOKEN: 'xoxb-test', SLACK_ADMIN_CHANNEL: ADMIN_CHANNEL, SLACK_API_URL: FAKE + '/slack',
   SLACK_SIGNING_SECRET: SIGNING_SECRET, SLACK_REMINDER_HOUR_UTC: String(new Date().getUTCHours()),
-  HCA_URL: FAKE + '/hca', HCA_CLIENT_ID: 'test-client', HCA_CLIENT_SECRET: 'test-secret' };
+  HCA_URL: FAKE + '/hca', HCA_CLIENT_ID: 'test-client', HCA_CLIENT_SECRET: 'test-secret',
+  ADMIN_EMAILS: 'adminmain@example.com,adminsecond@example.com,adminthird@example.com' };
 const NO_SLACK = { SLACK_BOT_TOKEN: '', SLACK_ADMIN_CHANNEL: '' };
 const until = async (fn, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (fn()) return true; await new Promise(r => setTimeout(r, 50)); } return fn(); };
 // A request signed the way Slack signs them.
@@ -514,6 +516,93 @@ check('Slack: signing in with Hack Club saves the Slack ID, and disconnecting re
     const sid = done.cookies.split('; ').find(c => c.startsWith('sid='));
     assert.equal((await api('/api/me/identities/hca/disconnect', { method: 'POST', body: {}, as: sid })).status, 200);
     assert.equal((await db.query('SELECT slack_id FROM users WHERE id = $1', [u.id])).rows[0].slack_id, null);
+  });
+});
+// The fake Hack Club Auth turns the code into the identity, so the code "adminmain" signs in as adminmain@example.com.
+const hcaSignIn = async code => {
+  const start = await hop('/auth/login');
+  const done = await hop(`/auth/callback?code=${code}&state=${new URL(start.location).searchParams.get('state')}`, start.cookies);
+  return { location: done.location, as: done.cookies.split('; ').find(c => c.startsWith('sid=')) };
+};
+check('Slack: every admin email signs in to the main admin account', async () => {
+  const tag = 'e' + Date.now().toString(36);
+  await withDb(async db => {
+    // The database may be reused, so the main admin account may be there already, and so may what a failed run left behind.
+    await db.query(`DELETE FROM users WHERE hca_id IN ('ident!adminsecond', 'ident!adminthird')`);
+    const first = await hcaSignIn('adminmain');
+    const main = (await db.query(`UPDATE users SET username = COALESCE(username, $1) WHERE hca_id = 'ident!adminmain' RETURNING id, username`, ['am_' + tag])).rows[0];
+    assert.equal((await api('/api/me', { as: first.as })).json.user.admin, true);
+    const account = async (code, username) => {
+      await db.query(`DELETE FROM users WHERE hca_id = $1`, ['ident!' + code]);
+      const id = (await db.query(`INSERT INTO users (hca_id, email, display_name, username, is_admin) VALUES ($1, $2, 'Tess', $3, true) RETURNING id`,
+        ['ident!' + code, code + '@example.com', username])).rows[0].id;
+      await db.query(`INSERT INTO identities (user_id, provider, subject) VALUES ($1, 'hca', $2)`, [id, 'ident!' + code]);
+      return id;
+    };
+    const exists = async id => (await db.query('SELECT 1 FROM users WHERE id = $1', [id])).rowCount === 1;
+
+    // A second admin email whose own account has no username: it opens the main one, and the empty account goes.
+    const spare = await account('adminsecond', null);
+    const second = await hcaSignIn('adminsecond');
+    assert.equal(second.location, '/', 'no username to pick');
+    assert.equal((await api('/api/me', { as: second.as })).json.user.username, main.username);
+    assert.equal(await exists(spare), false, 'the empty account is removed');
+    const session = (await db.query('SELECT user_id, admin_email FROM sessions WHERE id = $1', [second.as.slice(4)])).rows[0];
+    assert.deepEqual(session, { user_id: main.id, admin_email: 'adminsecond@example.com' });
+    // With no account of its own any more, it still opens the main one.
+    assert.equal((await api('/api/me', { as: (await hcaSignIn('adminsecond')).as })).json.user.username, main.username);
+
+    // An account with no username but with runs is passed over too, and kept.
+    const played = await account('adminsecond', null);
+    await db.query(`INSERT INTO runs (user_id, quiz_id, run_key, state, status, finished_at, score, duration_ms) VALUES ($1, 'name-all', 'k', '{}', 'finished', now(), 50, 1800)`, [played]);
+    assert.equal((await api('/api/me', { as: (await hcaSignIn('adminsecond')).as })).json.user.username, main.username);
+    assert.equal(await exists(played), true, 'an account with runs is kept');
+
+    // An admin email with a username on its own account keeps that account.
+    const own = await account('adminthird', 'at_' + tag);
+    assert.equal((await api('/api/me', { as: (await hcaSignIn('adminthird')).as })).json.user.username, 'at_' + tag);
+    assert.equal(await exists(own), true);
+    // A banned account with no username is left alone, and stays banned.
+    const banned = await account('adminsecond', null);
+    await db.query('UPDATE users SET banned_at = now() WHERE id = $1', [banned]);
+    assert.equal((await api('/api/me', { as: (await hcaSignIn('adminsecond')).as })).json.user.banned, true);
+    assert.equal(await exists(banned), true);
+    await db.query('DELETE FROM users WHERE id = ANY($1)', [[played, own, banned]]);
+  });
+});
+check('Slack: an admin can set their own Slack ID, and signing in leaves it alone', async () => {
+  const tag = 'h' + Date.now().toString(36), mine = 'U0HAND' + tag.toUpperCase(), theirs = 'U0THEM' + tag.toUpperCase();
+  await withDb(async db => {
+    const first = await hcaSignIn(tag);
+    const id = (await db.query('UPDATE users SET username = $2, is_admin = true WHERE hca_id = $1 RETURNING id', ['ident!' + tag, 'sm_' + tag])).rows[0].id;
+    const row = async () => (await db.query('SELECT slack_id, slack_id_fixed FROM users WHERE id = $1', [id])).rows[0];
+    const set = (slackId, as = first.as) => api('/api/admin/slack/mine', { method: 'POST', body: { slackId }, as });
+    assert.deepEqual(await row(), { slack_id: SLACK_MEMBER, slack_id_fixed: false });
+
+    const player = await signedIn(db, 'sx_' + tag, false);
+    assert.equal((await set(mine, player.as)).status, 403, 'admins only');
+    assert.equal((await set('not an id')).status, 400);
+    await db.query('UPDATE users SET slack_id = $2 WHERE id = $1', [player.id, theirs]);
+    assert.equal((await set(theirs)).status, 409, "another player's Slack ID is refused");
+    assert.deepEqual(await row(), { slack_id: SLACK_MEMBER, slack_id_fixed: false }, 'nothing changed yet');
+
+    await db.query(`UPDATE users SET slack_dm_stopped = 'account_inactive' WHERE id = $1`, [id]);
+    assert.deepEqual((await set(mine)).json, { ok: true, slackId: mine, fixed: true });
+    assert.deepEqual(await row(), { slack_id: mine, slack_id_fixed: true });
+    assert.equal((await db.query('SELECT slack_dm_stopped FROM users WHERE id = $1', [id])).rows[0].slack_dm_stopped, null, 'a new ID can be messaged again');
+    const panel = (await api('/api/admin/slack', { as: first.as })).json;
+    assert.equal(panel.mySlackId, mine); assert.equal(panel.mySlackFixed, true);
+    assert.equal((await db.query(`SELECT detail FROM admin_log WHERE action = 'slack-id' AND target_user_id = $1`, [id])).rows[0].detail, mine);
+
+    // Hack Club Auth still says SLACK_MEMBER, and the ID set by hand stays.
+    await hcaSignIn(tag);
+    assert.deepEqual(await row(), { slack_id: mine, slack_id_fixed: true });
+    // Handing it back: the next Hack Club sign-in sets it again.
+    assert.deepEqual((await set('')).json, { ok: true, slackId: mine, fixed: false });
+    await hcaSignIn(tag);
+    assert.deepEqual(await row(), { slack_id: SLACK_MEMBER, slack_id_fixed: false });
+    // Both have a username and a Slack ID, so they go before the checks that count who gets a message.
+    await db.query('DELETE FROM users WHERE id = ANY($1)', [[id, player.id]]);
   });
 });
 check('Slack: sign-in still works if Hack Club Auth refuses the slack_id scope', async () => {

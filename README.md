@@ -92,7 +92,7 @@ Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect,
 - Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
 - From Hack Club Auth we also ask for the `slack_id` scope and keep the player's Slack member ID, which is who the [Slack bot](#slack-bot) messages. If the Hack Club Auth app isn't allowed that scope, sign-in carries on without it and the admin dashboard says so.
 - From boykisser.gg we keep only `sub`, never their username, avatar or badges, so the leaderboards only show usernames picked here (boykisser.gg's developer policy forbids leaderboards built from their member data).
-- Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list. A Hack Club sign-in with any other admin email that has no account of its own opens that one. It's an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
+- Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list (accounts with a username are looked at first). A Hack Club sign-in with any other admin email opens that one, unless that email has an account of its own with a username, which it keeps. An account of its own with no username is passed over, and deleted at that sign-in if it has no runs. The admin account is an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
 - Admins get a small **admin** tag next to their name on every leaderboard.
 - Players can disconnect a method (keeping at least one) or delete their whole account. The privacy notice is at `/privacy`.
 - The `login_boykisser` flag hides boykisser.gg sign-in. Hack Club sign-in is always available.
@@ -158,6 +158,7 @@ A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). Wit
 
 - **Admin channel** (`SLACK_ADMIN_CHANNEL`): a note when a new build goes live (once per commit) and a digest just after 00:00 UTC for the day that ended: active players, sign-ups, runs, dailies played, visitors, flagged runs waiting and Slack DMs sent.
 - **Players** are matched by the Slack member ID that Hack Club Auth gives at sign-in (`users.slack_id`). The bot never looks anyone up by email. Players can't message the bot: its Messages tab is read-only.
+- **An admin's own Slack ID** can be set by hand on `/admin`, for an admin who reads a different Slack account from the one on their Hack Club sign-in (`POST /api/admin/slack/mine` with `{ "slackId": "U…" }`). Signing in then leaves it alone (`users.slack_id_fixed`). An empty `slackId` hands it back to the next Hack Club sign-in. An ID that another player's account uses is refused.
 - **Messages to players** go out at 18:00 UTC (`SLACK_REMINDER_HOUR_UTC`), at most one DM each a day, carrying whichever of these are due:
   - a **daily reminder** if they haven't started today's daily, with their streak. It stops after 7 days without a visit.
   - a **weekly recap** on Mondays (runs, dailies, streak, points and rank) if they played the week before.
@@ -165,7 +166,7 @@ A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). Wit
 - **Switching off**: all three are on by default. Players switch each one off under **My scores**, in the bot's **Home tab**, or with the button on any message. A player Slack says it can't reach is skipped until they sign in again.
 - **The `slack_dms` flag** (on / admins / off, default **off**) controls all messages to players. "Admins" sends them to admin accounts only, to try it first.
 - **Send log**: every message is first claimed in `slack_sends`, unique on target, kind and period, so restarts never send one twice. A failed send is tried up to three times.
-- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID and each message switched on, what was sent and what failed (with the reason), and how many daily reminders were followed by a play. It can send a test DM, a test to the admin channel, and a preview of each player message to you.
+- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID and each message switched on, what was sent and what failed (with the reason), and how many daily reminders were followed by a play. It can send a test DM, a test to the admin channel, and a preview of each player message to you, and it shows and sets the Slack ID your own messages go to.
 - **Requests from Slack** (`POST /slack/events` for the Home tab, `POST /slack/interactivity` for buttons) are checked against `SLACK_SIGNING_SECRET` and refused if unsigned or more than five minutes old.
 
 ### Setting it up
@@ -224,7 +225,7 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email slack_id`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
-| `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account here |
+| `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account with a username here |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
 | `SLACK_BOT_TOKEN` | Optional. The Slack bot's token (`xoxb-…`). Without it the bot is off. See [Slack bot](#slack-bot) |
 | `SLACK_ADMIN_CHANNEL` | Optional. Channel ID (`C…`) for deploy notes and the daily digest. The bot must be in the channel |
