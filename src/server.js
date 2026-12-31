@@ -270,7 +270,7 @@ async function finishLogin(c, key) {
       if (has) return c.redirect('/?link=already#me');
       await q('INSERT INTO identities (user_id, provider, subject) VALUES ($1, $2, $3)', [u.id, key, who.subject]);
       await awardLinkBonus(u.id, c);
-      if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5, slack_id = COALESCE($6, slack_id) WHERE id = $1',
+      if (key === 'hca') await q('UPDATE users SET hca_id = $2, email = COALESCE($3, email), first_name = COALESCE(first_name, $4), is_admin = is_admin OR $5, slack_id = CASE WHEN slack_id_fixed THEN slack_id ELSE COALESCE($6, slack_id) END WHERE id = $1',
         [u.id, who.subject, who.email, who.firstName, !!who.email && ADMIN_EMAILS.includes(who.email.toLowerCase()), who.slackId || null]);
     }
     return c.redirect('/?link=ok#me');
@@ -288,7 +288,7 @@ async function finishLogin(c, key) {
   let u;
   if (owner && !spare) {
     u = await one(`UPDATE users SET last_seen = now(), email = COALESCE($2, email), first_name = COALESCE($3, first_name), is_admin = is_admin OR $4,
-      slack_id = COALESCE($5, slack_id) WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, !!adminEmail, who.slackId || null]);
+      slack_id = CASE WHEN slack_id_fixed THEN slack_id ELSE COALESCE($5, slack_id) END WHERE id = $1 RETURNING *`, [owner.user_id, who.email, who.firstName, !!adminEmail, who.slackId || null]);
   } else if (admin) {
     u = await one('UPDATE users SET last_seen = now(), is_admin = true WHERE id = $1 RETURNING *', [admin.id]);
   } else {
@@ -329,7 +329,7 @@ app.post('/api/me/identities/:provider/disconnect', async c => {
   await q('DELETE FROM identities WHERE user_id = $1 AND provider = $2', [u.id, key]);
   // The Slack ID came from Hack Club Auth, so it goes when that sign-in does, message log included.
   if (key === 'hca' && u.slack_id) await q('DELETE FROM slack_sends WHERE target = $1', [u.slack_id]);
-  if (key === 'hca') await q('UPDATE users SET hca_id = NULL, slack_id = NULL WHERE id = $1', [u.id]);
+  if (key === 'hca') await q('UPDATE users SET hca_id = NULL, slack_id = NULL, slack_id_fixed = false WHERE id = $1', [u.id]);
   return c.json({ ok: true });
 });
 
@@ -1291,8 +1291,29 @@ app.get('/api/admin/slack', async c => {
     loadFlags(q),
   ]);
   return c.json({ configured: slackReady(), bot, adminChannel: ADMIN_CHANNEL, scopeRefused: slackScopeRefused, players, perDay: perDay.rows, kinds: kinds.rows,
-    dms: states.slack_dms, signing: !!env.SLACK_SIGNING_SECRET, hour: REMINDER_HOUR, reminders, mySlack: !!me(c).slack_id,
+    dms: states.slack_dms, signing: !!env.SLACK_SIGNING_SECRET, hour: REMINDER_HOUR, reminders, mySlack: !!me(c).slack_id, mySlackId: me(c).slack_id || null, mySlackFixed: !!me(c).slack_id_fixed,
     recent: recent.rows.map(s => ({ ...s, hint: s.error ? slackHint(s.error) : null })) });
+});
+
+// An admin's own Slack ID, set by hand. Hack Club Auth gives the Slack account that goes with the sign-in, which
+// isn't always the one the admin reads. Once it is set here, signing in no longer changes it.
+// An empty ID hands it back: the next Hack Club sign-in sets it again.
+app.post('/api/admin/slack/mine', async c => {
+  const r = needAdmin(c); if (r) return r;
+  const u = me(c), { slackId: raw } = await c.req.json().catch(() => ({})) || {};
+  if (raw === '' || raw == null) {
+    await q('UPDATE users SET slack_id_fixed = false WHERE id = $1', [u.id]);
+    await audit(c, 'slack-id', u.id, 'back to the Hack Club sign-in');
+    return c.json({ ok: true, slackId: u.slack_id || null, fixed: false });
+  }
+  const id = slackId(raw);
+  if (!id) return c.json({ error: 'Enter a Slack member ID, like U012AB3CDE.' }, 400);
+  // Two accounts on one Slack ID would share one message a day, and the bot's buttons couldn't tell them apart.
+  const taken = await one('SELECT 1 AS x FROM users WHERE slack_id = $1 AND id <> $2 AND username IS NOT NULL LIMIT 1', [id, u.id]);
+  if (taken) return c.json({ error: "Another player's account already uses that Slack ID." }, 409);
+  await q('UPDATE users SET slack_id = $2, slack_id_fixed = true, slack_dm_stopped = NULL WHERE id = $1', [u.id, id]);
+  await audit(c, 'slack-id', u.id, id);
+  return c.json({ ok: true, slackId: id, fixed: true });
 });
 
 // A test message to one Slack member (by member ID) or to the admin channel, to check the bot can reach them.

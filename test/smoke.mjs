@@ -570,6 +570,41 @@ check('Slack: every admin email signs in to the main admin account', async () =>
     await db.query('DELETE FROM users WHERE id = ANY($1)', [[played, own, banned]]);
   });
 });
+check('Slack: an admin can set their own Slack ID, and signing in leaves it alone', async () => {
+  const tag = 'h' + Date.now().toString(36), mine = 'U0HAND' + tag.toUpperCase(), theirs = 'U0THEM' + tag.toUpperCase();
+  await withDb(async db => {
+    const first = await hcaSignIn(tag);
+    const id = (await db.query('UPDATE users SET username = $2, is_admin = true WHERE hca_id = $1 RETURNING id', ['ident!' + tag, 'sm_' + tag])).rows[0].id;
+    const row = async () => (await db.query('SELECT slack_id, slack_id_fixed FROM users WHERE id = $1', [id])).rows[0];
+    const set = (slackId, as = first.as) => api('/api/admin/slack/mine', { method: 'POST', body: { slackId }, as });
+    assert.deepEqual(await row(), { slack_id: SLACK_MEMBER, slack_id_fixed: false });
+
+    const player = await signedIn(db, 'sx_' + tag, false);
+    assert.equal((await set(mine, player.as)).status, 403, 'admins only');
+    assert.equal((await set('not an id')).status, 400);
+    await db.query('UPDATE users SET slack_id = $2 WHERE id = $1', [player.id, theirs]);
+    assert.equal((await set(theirs)).status, 409, "another player's Slack ID is refused");
+    assert.deepEqual(await row(), { slack_id: SLACK_MEMBER, slack_id_fixed: false }, 'nothing changed yet');
+
+    await db.query(`UPDATE users SET slack_dm_stopped = 'account_inactive' WHERE id = $1`, [id]);
+    assert.deepEqual((await set(mine)).json, { ok: true, slackId: mine, fixed: true });
+    assert.deepEqual(await row(), { slack_id: mine, slack_id_fixed: true });
+    assert.equal((await db.query('SELECT slack_dm_stopped FROM users WHERE id = $1', [id])).rows[0].slack_dm_stopped, null, 'a new ID can be messaged again');
+    const panel = (await api('/api/admin/slack', { as: first.as })).json;
+    assert.equal(panel.mySlackId, mine); assert.equal(panel.mySlackFixed, true);
+    assert.equal((await db.query(`SELECT detail FROM admin_log WHERE action = 'slack-id' AND target_user_id = $1`, [id])).rows[0].detail, mine);
+
+    // Hack Club Auth still says SLACK_MEMBER, and the ID set by hand stays.
+    await hcaSignIn(tag);
+    assert.deepEqual(await row(), { slack_id: mine, slack_id_fixed: true });
+    // Handing it back: the next Hack Club sign-in sets it again.
+    assert.deepEqual((await set('')).json, { ok: true, slackId: mine, fixed: false });
+    await hcaSignIn(tag);
+    assert.deepEqual(await row(), { slack_id: SLACK_MEMBER, slack_id_fixed: false });
+    // Both have a username and a Slack ID, so they go before the checks that count who gets a message.
+    await db.query('DELETE FROM users WHERE id = ANY($1)', [[id, player.id]]);
+  });
+});
 check('Slack: sign-in still works if Hack Club Auth refuses the slack_id scope', async () => {
   const start = await hop('/auth/login'), state = new URL(start.location).searchParams.get('state');
   const retry = await hop(`/auth/callback?error=invalid_scope&state=${state}`, start.cookies);
