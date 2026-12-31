@@ -216,6 +216,9 @@ async function slackPanel(note) {
     <div class="kpis">${k.map(([l, v, a]) => `<div class="kpi${a ? ' alert' : ''}"><span>${l}</span><b>${(v ?? 0).toLocaleString()}</b></div>`).join('')}</div>
     ${s.configured ? `<div class="slacktest"><span class="muted">Send yourself a player message, built from your own account:</span>
       ${s.mySlack ? ['daily', 'weekly', 'milestone'].map(kd => `<button class="btn" data-slackpreview="${kd}">${SLACK_KIND[kd]}</button>`).join('') : '<span class="muted">sign out and in again with Hack Club first, so the quiz knows your Slack ID.</span>'}</div>` : ''}
+    ${s.configured ? `<div class="slacktest"><span class="muted">Your own messages go to ${s.mySlackId ? `<code>${esc(s.mySlackId)}</code>` : 'nobody yet'}${s.mySlackFixed ? ', set here' : '. Signing in with Hack Club sets this'}. To send them to another Slack account of yours:</span>
+      <input class="search" id="slackMine" placeholder="Its Slack member ID" aria-label="Slack member ID for your own messages">
+      <button class="btn" data-slackmine="set">Use this ID</button>${s.mySlackFixed ? '<button class="btn" data-slackmine="clear">Use my Hack Club sign-in again</button>' : ''}</div>` : ''}
     ${s.configured ? `<div class="slacktest"><input class="search" id="slackTo" placeholder="Slack member ID, e.g. U012AB3CDE" aria-label="Slack member ID" value="${esc(to)}">
       <button class="btn" data-slacktest="dm">Send test DM</button>${s.adminChannel ? '<button class="btn" data-slacktest="channel">Send test to admin channel</button>' : ''}
       <span class="muted" id="slackOut" role="status">${esc(note || '')}</span></div>` : ''}
@@ -286,6 +289,14 @@ document.addEventListener('click', async e => {
   if (b.dataset.slackpreview) {
     b.disabled = true;
     try { await api('/api/admin/slack/preview', { kind: b.dataset.slackpreview }); await slackPanel('Sent. Check your Slack DMs.'); log(); }
+    catch (err) { await slackPanel(err.message).catch(() => {}); }
+    return;
+  }
+  if (b.dataset.slackmine) {
+    const clear = b.dataset.slackmine === 'clear', id = clear ? '' : $('slackMine').value.trim();
+    if (!clear && !id) { $('slackMine').focus(); return; }
+    b.disabled = true;
+    try { await api('/api/admin/slack/mine', { slackId: id }); await slackPanel(clear ? 'Done. Your next Hack Club sign-in sets your Slack ID again.' : 'Saved. Your messages now go to that Slack ID.'); log(); }
     catch (err) { await slackPanel(err.message).catch(() => {}); }
     return;
   }

@@ -158,6 +158,7 @@ A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). Wit
 
 - **Admin channel** (`SLACK_ADMIN_CHANNEL`): a note when a new build goes live (once per commit) and a digest just after 00:00 UTC for the day that ended: active players, sign-ups, runs, dailies played, visitors, flagged runs waiting and Slack DMs sent.
 - **Players** are matched by the Slack member ID that Hack Club Auth gives at sign-in (`users.slack_id`). The bot never looks anyone up by email. Players can't message the bot: its Messages tab is read-only.
+- **An admin's own Slack ID** can be set by hand on `/admin`, for an admin who reads a different Slack account from the one on their Hack Club sign-in (`POST /api/admin/slack/mine` with `{ "slackId": "U…" }`). Signing in then leaves it alone (`users.slack_id_fixed`). An empty `slackId` hands it back to the next Hack Club sign-in. An ID that another player's account uses is refused.
 - **Messages to players** go out at 18:00 UTC (`SLACK_REMINDER_HOUR_UTC`), at most one DM each a day, carrying whichever of these are due:
   - a **daily reminder** if they haven't started today's daily, with their streak. It stops after 7 days without a visit.
   - a **weekly recap** on Mondays (runs, dailies, streak, points and rank) if they played the week before.
@@ -165,7 +166,7 @@ A bot in the Hack Club Slack, talked to with plain `fetch` (`src/slack.js`). Wit
 - **Switching off**: all three are on by default. Players switch each one off under **My scores**, in the bot's **Home tab**, or with the button on any message. A player Slack says it can't reach is skipped until they sign in again.
 - **The `slack_dms` flag** (on / admins / off, default **off**) controls all messages to players. "Admins" sends them to admin accounts only, to try it first.
 - **Send log**: every message is first claimed in `slack_sends`, unique on target, kind and period, so restarts never send one twice. A failed send is tried up to three times.
-- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID and each message switched on, what was sent and what failed (with the reason), and how many daily reminders were followed by a play. It can send a test DM, a test to the admin channel, and a preview of each player message to you.
+- **Dashboard**: `/admin` shows whether the bot is connected, how many players have a Slack ID and each message switched on, what was sent and what failed (with the reason), and how many daily reminders were followed by a play. It can send a test DM, a test to the admin channel, and a preview of each player message to you, and it shows and sets the Slack ID your own messages go to.
 - **Requests from Slack** (`POST /slack/events` for the Home tab, `POST /slack/interactivity` for buttons) are checked against `SLACK_SIGNING_SECRET` and refused if unsigned or more than five minutes old.
 
 ### Setting it up
