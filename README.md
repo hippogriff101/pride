@@ -92,7 +92,7 @@ Players can sign in with **Hack Club Auth** or **boykisser.gg** (OpenID Connect,
 - Accounts are only linked when a signed-in player presses **Connect**, never by matching emails or usernames. An ID that already belongs to another player can't be linked.
 - From Hack Club Auth we also ask for the `slack_id` scope and keep the player's Slack member ID, which is who the [Slack bot](#slack-bot) messages. If the Hack Club Auth app isn't allowed that scope, sign-in carries on without it and the admin dashboard says so.
 - From boykisser.gg we keep only `sub`, never their username, avatar or badges, so the leaderboards only show usernames picked here (boykisser.gg's developer policy forbids leaderboards built from their member data).
-- Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list. A Hack Club sign-in with any other admin email that has no account of its own opens that one. It's an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
+- Every email in `ADMIN_EMAILS` signs in to **the same admin account**: the account whose Hack Club email comes first in the list (accounts with a username are looked at first). A Hack Club sign-in with any other admin email opens that one, unless that email has an account of its own with a username, which it keeps. An account of its own with no username is passed over, and deleted at that sign-in if it has no runs. The admin account is an ordinary account otherwise (boykisser.gg, scores and all). The admin log shows which admin email did each action.
 - Admins get a small **admin** tag next to their name on every leaderboard.
 - Players can disconnect a method (keeping at least one) or delete their whole account. The privacy notice is at `/privacy`.
 - The `login_boykisser` flag hides boykisser.gg sign-in. Hack Club sign-in is always available.
@@ -224,7 +224,7 @@ The footer shows the version (`package.json`) and the git commit the running bui
 | `BASE_URL` | e.g. `https://pride.yershon.dev` (used for the OAuth redirect and CSRF origin check) |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` | From the Hack Club Auth developer apps page. Scopes: `openid profile email slack_id`. Redirect URI: `${BASE_URL}/auth/callback` |
 | `BK_CLIENT_ID`, `BK_CLIENT_SECRET` | From boykisser.gg/developers. Scope: `openid`. Redirect URI: `${BASE_URL}/auth/boykisser/callback` |
-| `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account here |
+| `ADMIN_EMAILS` | Comma-separated admin emails. All of them sign in to the account of the first one that has an account with a username here |
 | `IP_SALT` | Optional. Salt for hashing guest IPs (raw IPs are never stored) |
 | `SLACK_BOT_TOKEN` | Optional. The Slack bot's token (`xoxb-…`). Without it the bot is off. See [Slack bot](#slack-bot) |
 | `SLACK_ADMIN_CHANNEL` | Optional. Channel ID (`C…`) for deploy notes and the daily digest. The bot must be in the channel |
